@@ -125,6 +125,19 @@ module core_top (
         .rdata_b(rf_rdata_b)
     );
 
+    hzd_checker hzd_checker (
+        .rf_r_rs1     (rf_raddr_a),
+        .rf_r_rs2     (rf_raddr_b),
+        .d_is_load    (d_is_load),
+        .d_rf_waddr_d (d_rf_waddr_d),
+        .a_btaken     (a_btaken),
+        .a_is_jal     (a_is_jal),
+        .hzd_stall_f  (hzd_stall_f),
+        .hzd_nop_d    (hzd_nop_d),
+        .hzd_nop_f    (hzd_nop_f),
+        .hzd_redirect_pc (hzd_redirect_pc)
+    );
+
     // ### stages
 
     f_stage f_stage(
@@ -181,19 +194,6 @@ module core_top (
         .d_fwd_aluout_rs2(d_fwd_aluout_rs2),
         .d_fwd_rfwdata_rs1(d_fwd_rfwdata_rs1),
         .d_fwd_rfwdata_rs2(d_fwd_rfwdata_rs2)
-    );
-
-    hzd_checker hzd_checker (
-        .rf_r_rs1     (rf_raddr_a),
-        .rf_r_rs2     (rf_raddr_b),
-        .d_is_load    (d_is_load),
-        .d_rf_waddr_d (d_rf_waddr_d),
-        .a_btaken     (a_btaken),
-        .a_is_jal     (a_is_jal),
-        .hzd_stall_f  (hzd_stall_f),
-        .hzd_nop_d    (hzd_nop_d),
-        .hzd_nop_f    (hzd_nop_f),
-        .hzd_redirect_pc (hzd_redirect_pc)
     );
 
     a_stage a_stage(

@@ -15,15 +15,15 @@ module hzd_checker(
     output logic hzd_nop_d,
     output logic hzd_nop_f,
     output logic hzd_redirect_pc
-    );
+);
 
     logic load_use;
     logic do_jump;
 
     // Hazard load-use (stall fetch and make nop)
     assign load_use = d_is_load
-                         & (d_rf_waddr_d != 0)
-                         & (rf_r_rs1 == d_rf_waddr_d | rf_r_rs2 == d_rf_waddr_d);
+                      & (d_rf_waddr_d != 0)
+                      & (rf_r_rs1 == d_rf_waddr_d | rf_r_rs2 == d_rf_waddr_d);
 
     assign do_jump = a_btaken | a_is_jal;
 

@@ -168,7 +168,7 @@ module core_top (
 
         .m_writes_rd(m_writes_rd),
         .m_rf_waddr_d(m_rf_waddr_d),
-        .rf_wdata(rf_wdata),
+        .wb_rf_wdata(rf_wdata),
 
         .hzd_nop_d(hzd_nop_d),
 
@@ -216,7 +216,7 @@ module core_top (
         .d_fwd_aluout_rs2(d_fwd_aluout_rs2),
         .d_fwd_rfwdata_rs1(d_fwd_rfwdata_rs1),
         .d_fwd_rfwdata_rs2(d_fwd_rfwdata_rs2),
-        .rf_wdata(rf_wdata),
+        .m_aluout(m_aluout),
         .d_pc_tgt(d_pc_tgt),
 
         .a_aluout(a_aluout),

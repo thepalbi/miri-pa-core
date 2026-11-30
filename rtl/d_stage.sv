@@ -22,7 +22,7 @@ module d_stage(
     input logic [4:0] a_rf_waddr_d,
     input logic m_writes_rd,
     input logic [4:0] m_rf_waddr_d,
-    input logic [`DATA_WORD_SIZE-1:0] rf_wdata,
+    input logic [`DATA_WORD_SIZE-1:0] wb_rf_wdata,
 
     // stage state
     output reg [4:0] d_rf_waddr_d,
@@ -79,8 +79,8 @@ logic dec_is_jal;
 logic [6:0] dec_opcode;
 
 assign offset_eff = offset[`DATA_ADDR_SIZE-1:0];
-assign rs1_data = fwd_rfwdata_rfrdataa ? rf_wdata : rf_rdata_a;
-assign rs2_data = fwd_rfwdata_rfrdatab ? rf_wdata : rf_rdata_b;
+assign rs1_data = fwd_rfwdata_rfrdataa ? wb_rf_wdata : rf_rdata_a;
+assign rs2_data = fwd_rfwdata_rfrdatab ? wb_rf_wdata : rf_rdata_b;
 assign rf_raddr_a = rs1;
 assign rf_raddr_b = rs2;
 

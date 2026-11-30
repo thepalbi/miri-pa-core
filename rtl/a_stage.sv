@@ -22,7 +22,7 @@ module a_stage(
     input logic d_fwd_aluout_rs2,
     input logic d_fwd_rfwdata_rs1,
     input logic d_fwd_rfwdata_rs2,
-    input logic [`DATA_WORD_SIZE-1:0] rf_wdata,
+    input logic [`DATA_WORD_SIZE-1:0] m_aluout,
     input logic [`DATA_ADDR_SIZE-1:0] d_pc_tgt,
 
     output reg [`DATA_WORD_SIZE-1:0] a_aluout,
@@ -33,9 +33,9 @@ module a_stage(
     output reg [4:0] a_rf_waddr_d,
 
     // branch/jal result
-    output logic a_btaken,
-    output logic [`DATA_ADDR_SIZE-1:0] a_pc_tgt,
-    output logic a_is_jal
+    output reg a_btaken,
+    output reg [`DATA_ADDR_SIZE-1:0] a_pc_tgt,
+    output reg a_is_jal
 );
     logic [`DATA_WORD_SIZE-1:0] aluout;
     logic [`DATA_WORD_SIZE-1:0] aluin_a;
@@ -52,10 +52,10 @@ module a_stage(
 
     //aluin MUX for forwarding BEFORE selecting reg or imm
     assign rs1_data = d_fwd_aluout_rs1 ? a_aluout :
-                      d_fwd_rfwdata_rs1 ? rf_wdata :
+                      d_fwd_rfwdata_rs1 ? m_aluout :
                       d_rs1_data;
     assign rs2_data = d_fwd_aluout_rs2 ? a_aluout :
-                      d_fwd_rfwdata_rs2 ? rf_wdata :
+                      d_fwd_rfwdata_rs2 ? m_aluout :
                       d_rs2_data;
 
     //aluin MUX for reg or imm
@@ -65,9 +65,6 @@ module a_stage(
     assign is_load = d_is_load;
     assign writes_rd = d_writes_rd;
     assign rf_waddr_d = d_rf_waddr_d;
-    assign a_btaken = btaken;
-    assign a_pc_tgt = d_pc_tgt;
-    assign a_is_jal = d_is_jal;
 
     // TODO(jal link): jal sets writes_rd but currently rd gets 0.
 
@@ -89,6 +86,9 @@ module a_stage(
             a_is_load       <=0;
             a_writes_rd     <=0;
             a_rf_waddr_d    <=0;
+            a_btaken        <=0;
+            a_pc_tgt        <=0;
+            a_is_jal        <=0;
         end else begin
             a_aluout        <=aluout;
             a_rs2_data      <=rs2_data;
@@ -96,6 +96,9 @@ module a_stage(
             a_is_load       <=is_load;
             a_writes_rd     <=writes_rd;
             a_rf_waddr_d    <=rf_waddr_d;
+            a_btaken        <=btaken;
+            a_pc_tgt        <=d_pc_tgt;
+            a_is_jal        <=d_is_jal;
         end
 
     end

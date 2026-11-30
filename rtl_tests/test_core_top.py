@@ -34,27 +34,11 @@ async def test_addi(dut):
 
 @cocotb.test()
 async def test_beq_taken(dut):
-
-    program = [
-        0b00000000010100000000000010010011,  # addi x1, x0, 5
-        0b00000000010100000000000100010011,  # addi x2, x0, 5
-        0b00000000001000001000010001100011,  # beq  x1, x2, +8  (skip next instruction)
-        0b00000000000100000000000110010011,  # addi x3, x0, 1
-        0b00000000001000000000001000010011,  # addi x4, x0, 2
-    ]
-
-    Clock(dut.clk, 10, unit="ns").start()
-    await reset_core(dut)
-    load_imem(dut, program)
-
-    # Let core run (PC starts on IMEM '0)
-    dut.run.value = 1
-    await ClockCycles(dut.clk, 20)
-
-    assert dut.rf.regs[1].value == 5
-    assert dut.rf.regs[2].value == 5
-    assert dut.rf.regs[3].value == 0
-    assert dut.rf.regs[4].value == 2
+    await run_program(
+        dut,
+        PROGRAMS / "test_beq_taken.S",
+        cycles=40,
+    )
 
 
 @cocotb.test()

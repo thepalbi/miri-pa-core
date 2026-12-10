@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Pre-push hook: reject the push if the RTL sources are not formatted.
+#
+# Install it with `./scripts/install-hooks.sh` (sets core.hooksPath).
+# Set SKIP_RTL_FORMAT_CHECK=1 to bypass the check for a single push.
+
+set -euo pipefail
+
+if [[ "${SKIP_RTL_FORMAT_CHECK:-0}" == "1" ]]; then
+    echo "pre-push: skipping RTL format check (SKIP_RTL_FORMAT_CHECK=1)"
+    exit 0
+fi
+
+if ! command -v slang-format >/dev/null 2>&1; then
+    echo "pre-push: slang-format not found, skipping RTL format check." >&2
+    echo "pre-push: install it from https://hudson-trading.github.io/slang-format/start/installing/" >&2
+    exit 0
+fi
+
+repo_root="$(git rev-parse --show-toplevel)"
+
+echo "pre-push: checking RTL formatting with slang-format..."
+if ! slang-format --check "$repo_root/rtl"; then
+    echo >&2
+    echo "pre-push: RTL formatting check failed." >&2
+    echo "pre-push: run 'slang-format -i rtl' and commit the result." >&2
+    echo "pre-push: CI uses the slang-format v0.1.1 release; see README.md#formatting." >&2
+    exit 1
+fi
+
+echo "pre-push: RTL formatting OK."

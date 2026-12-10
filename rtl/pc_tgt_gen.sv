@@ -3,8 +3,8 @@
 `include "constants.sv"
 
 module pc_tgt_gen (
-    input logic [`DATA_ADDR_SIZE-1:0] pc,
-    input logic [`DATA_ADDR_SIZE-1:0] offset,
+    input  logic [`DATA_ADDR_SIZE-1:0] pc,
+    input  logic [`DATA_ADDR_SIZE-1:0] offset,
 
     output logic [`DATA_ADDR_SIZE-1:0] pc_tgt
 );

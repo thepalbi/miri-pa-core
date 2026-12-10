@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rtl-format:
+    name: RTL formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install slang-format
+        env:
+          SLANG_FORMAT_VERSION: v0.1.1
+        run: |
+          curl -fsSL \
+            "https://github.com/hudson-trading/slang-format/releases/download/${SLANG_FORMAT_VERSION}/slang-format-linux-x64.tar.gz" \
+            -o /tmp/slang-format.tar.gz
+          mkdir -p /tmp/slang-format
+          tar -xzf /tmp/slang-format.tar.gz -C /tmp/slang-format
+          sudo install -m 0755 /tmp/slang-format/slang-format /usr/local/bin/slang-format
+          slang-format --version
+
+      - name: Check RTL formatting
+        run: slang-format --check rtl
+
+  rtl-tests:
+    name: RTL tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Cache uv
+        uses: actions/cache@v4
+        with:
+          path: .uv-cache
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: |
+            uv-${{ runner.os }}-
+
+      - name: Run RTL tests
+        env:
+          UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
+        run: |
+          chmod +x .github/scripts/run-rtl-tests.sh
+          # The repository is mounted at the same path inside the container as
+          # on the host, so the Docker CLI inside it can mount paths for the
+          # RISC-V assembler container and have the host daemon resolve them.
+          docker run --rm \
+            --volume "${PWD}:${PWD}" \
+            --volume /var/run/docker.sock:/var/run/docker.sock \
+            --workdir "${PWD}" \
+            --env UV_CACHE_DIR \
+            --entrypoint bash \
+            verilator/verilator:v5.052 \
+            "${PWD}/.github/scripts/run-rtl-tests.sh"

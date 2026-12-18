@@ -34,13 +34,13 @@ async def test_combinational_read_path(dut):
 
     dut.w_en.value = 0
     await RisingEdge(dut.clk)
-    await sync_out(dut, 11)
+    await sync_out(dut, 14)
 
     new_pc = 0x63
     dut.w_en.value = 1
     dut.addr_in.value = new_pc
     await Timer(5, unit="ns")
-    assert int(dut.out.value) == 11, (
+    assert int(dut.out.value) == 14, (
         "addr_in/w_en must not change out until the capturing clock edge"
     )
 
@@ -49,4 +49,4 @@ async def test_combinational_read_path(dut):
 
     dut.w_en.value = 0
     await RisingEdge(dut.clk)
-    await sync_out(dut, new_pc + 1)
+    await sync_out(dut, new_pc + 4)

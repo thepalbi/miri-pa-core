@@ -28,7 +28,7 @@ async def test_read_then_write(dut):
     dut.wen.value = 1
     for i, word in enumerate(test_words):
         await FallingEdge(dut.clk)
-        dut.waddr.value = i
+        dut.waddr.value = 4 * i
         dut.wdata.value = word
 
     await FallingEdge(dut.clk)
@@ -36,7 +36,7 @@ async def test_read_then_write(dut):
     dut.waddr.value = 0
     dut.wen.value = 0
     for i, word in enumerate(test_words):
-        dut.raddr.value = i
+        dut.raddr.value = 4 * i
         await RisingEdge(dut.clk)
         await Timer(2, unit="ns")
         assert dut.rdata.value == word, f"expected mem[{i}] to be {word}"
@@ -65,10 +65,10 @@ async def test_read_write_in_same_clk_posedge(dut):
     for i, word in enumerate(test_words):
         
         dut.wen.value = 1
-        dut.waddr.value = i
+        dut.waddr.value = 4 * i
         dut.wdata.value = word
 
-        dut.raddr.value = i
+        dut.raddr.value = 4 * i
         await RisingEdge(dut.clk)
         await Timer(2, unit="ns")
         await check(dut.rdata.value == word, f"expected mem[{i}] to be {word}")
@@ -78,26 +78,26 @@ async def test_read_write_in_same_clk_posedge(dut):
 
 @cocotb.test()
 async def test_sync_read_write(dut):
-    """Test writes two words for addresses 0x1 and 0x2. Then, starts reading 1 while 2
-    is being written, and finishes reading the new value over 2.
+    """Test writes two words for addresses 0x4 and 0x8. Then, starts reading 0x4 while 0x8
+    is being written, and finishes reading the new value over 0x8.
     """
     cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
 
     await RisingEdge(dut.clk) # Start from fresh cycle
 
     dut.wen.value = 1
-    dut.waddr.value = 0x01
+    dut.waddr.value = 0x04
     dut.wdata.value = 0x0A
 
     await RisingEdge(dut.clk)
 
-    dut.waddr.value = 0x02
+    dut.waddr.value = 0x08
     dut.wdata.value = 0x0B
 
     await RisingEdge(dut.clk)
 
-    dut.raddr.value = 0x01
-    dut.waddr.value = 0x02
+    dut.raddr.value = 0x04
+    dut.waddr.value = 0x08
     dut.wdata.value = 0x0C
 
     await RisingEdge(dut.clk)
@@ -105,7 +105,7 @@ async def test_sync_read_write(dut):
 
     assert dut.rdata.value == 0x0A
 
-    dut.raddr.value = 0x02
+    dut.raddr.value = 0x08
     dut.wen.value = 0
 
     await RisingEdge(dut.clk)

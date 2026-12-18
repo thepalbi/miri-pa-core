@@ -73,7 +73,8 @@ def load_imem(dut, program: list[int]):
         dut.imem.bank[i].value = 0
 
     for i, instr in enumerate(program):
-        dut.imem.bank[i].value = instr
+        for b in range(4):  # byte-addressable, little-endian
+            dut.imem.bank[4 * i + b].value = (instr >> (8 * b)) & 0xFF
 
 
 def load_dmem(dut, preconditions):
@@ -82,4 +83,5 @@ def load_dmem(dut, preconditions):
     Must run after ``reset_core``: the memory bank clears itself on reset.
     """
     for pre in preconditions:
-        dut.dmem.bank[pre.index].value = pre.value
+        for b in range(4):  # byte-addressable, little-endian
+            dut.dmem.bank[pre.index + b].value = (pre.value >> (8 * b)) & 0xFF

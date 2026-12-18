@@ -8,9 +8,9 @@ module pc_tgt_gen (
 
     output logic [`DATA_ADDR_SIZE-1:0] pc_tgt
 );
-    // TODO: Check that we are doing byte-addressable on the imem
+
     logic signed [`DATA_ADDR_SIZE-1:0] word_offset;
-    assign word_offset = $signed(offset) / 4;  // bytes -> words
+    assign word_offset = $signed(offset);
 
     assign pc_tgt = pc + word_offset;
 

@@ -22,7 +22,7 @@ module pc (
         end else if (w_en && run) begin
             pc_val <= addr_in;
         end else begin
-            pc_val <= pc_val + 1;  // TODO: Revisar, deberia ser +4 !
+            pc_val <= pc_val + 4;
         end
     end
 

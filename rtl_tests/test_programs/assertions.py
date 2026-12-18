@@ -167,4 +167,5 @@ def check_assertions(dut, assertions: list[Assertion]) -> None:
 def _read_memory(dut, target: str, index: int) -> int:
     if target == "rf":
         return int(dut.rf.regs[index].value)
-    return int(dut.dmem.bank[index].value)
+    # byte-addressable, little-endian
+    return sum(int(dut.dmem.bank[index + b].value) << (8 * b) for b in range(4))

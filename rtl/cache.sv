@@ -66,7 +66,7 @@ module cache #(
     // State
 
     // The cache's data is expressed as a 2d data array. Rows are the sets, and cols are the ways.
-    reg [block_size-1:0] data[num_sets-1:0][ways-1:0];
+    reg [`DATA_WORD_SIZE-1:0] data[num_sets-1:0][ways-1:0][words_per_block-1:0];
 
     meta_t meta[num_sets-1:0][ways-1:0];
 
@@ -86,7 +86,7 @@ module cache #(
     logic                               hit_way2;
     logic                               hit;
     logic                               curr_lru;
-    logic [block_size-1:0]              picked_block;
+    logic [`DATA_WORD_SIZE-1:0]         picked_block[words_per_block-1:0];
     logic [`DATA_WORD_SIZE-1:0]         picked_word;
 
     // Datapath
@@ -110,7 +110,7 @@ module cache #(
 
         hit          = hit_way1 || hit_way2;
         picked_block = hit_way1 ? data[req_index][0] : data[req_index][1];
-        picked_word  = picked_block[req_word*`DATA_WORD_SIZE+:`DATA_WORD_SIZE];
+        picked_word  = picked_block[req_word];
     end
 
     always_ff @(posedge clk or posedge rst) begin

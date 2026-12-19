@@ -26,6 +26,15 @@ module cache #(
     input  [(`DATA_WORD_SIZE*words_per_block)-1:0] mem_res_data
 );
 
+    typedef enum {
+        IDLE,
+        COMPARE_TAG,
+        WRITE_BACK,
+        MEM_READ_REQ,
+        ALLOCATE
+    } state_t;
+    state_t state, next;
+
     // The following are the most-significant bit index in the indicated bit-range. For example
     // index bits are located in [index_bits - 1: wpb_bits].
     localparam wbp_bits   = $clog2(words_per_block) + 2;
@@ -35,6 +44,13 @@ module cache #(
     localparam meta_size  = tag_size + 3;  // valid, dirty, lru
     localparam ways       = 2;
     localparam block_size = `DATA_WORD_SIZE * words_per_block;
+
+    struct {
+        logic                valid;
+        logic                dirty;
+        logic                lru;
+        logic [tag_size-1:0] tag;
+    } meta_t;
 
     initial begin : debug_req_addr_format
         $display("req_addr format: [   tag   |   idx   |   wrd   |   byt   |wib]");
@@ -61,13 +77,70 @@ module cache #(
     logic [tag_size-1:0]                req_tag;
     logic [$clog2(num_sets)-1:0]        req_index;
     logic [$clog2(words_per_block)-1:0] req_block;
+    logic [meta_size-1:0]               block_meta_way1;
+    logic [meta_size-1:0]               block_meta_way2;
+    logic [tag_size-1:0]                block_tag_way1;
+    logic [tag_size-1:0]                block_tag_way2;
+    logic                               tag_compare_way1;
+    logic                               tag_compare_way2;
+    logic                               hit_way1;
+    logic                               hit_way2;
+    logic                               hit;
+
+    // Helper functions
+
 
 
     // Datapath
-
     assign req_block = req_addr[wbp_bits-1:2];
     assign req_index = req_addr[index_bits-1:wbp_bits];
     assign req_tag = req_addr[`DATA_ADDR_SIZE-1:index_bits];
 
+    assign block_meta_way1 = meta[req_index][0];
+    assign block_meta_way2 = meta[req_index][1];
+    assign block_tag_way1 = tag
 
+
+
+
+    // Read-path control
+    always_comb begin
+        if (state == COMPARE_TAG) begin
+            if (!req_rw) begin : compare_tag_read
+
+            end
+        end
+    end
+
+    // FSM
+    always_comb begin : pick_next_state
+        next = state;
+        case (state)
+            IDLE:         if (req_valid)
+                next = COMPARE_TAG;
+            COMPARE_TAG: begin
+                if (hit)
+                    next = IDLE;
+                else if (!hit && block_valid && block_dirty)
+                    next = WRITE_BACK;
+                else  // miss and either not valid block or clean
+                    next = MEM_READ_REQ;
+            end
+            WRITE_BACK:   if (mem_res_ready)
+                next = MEM_READ_REQ;
+            MEM_READ_REQ: if (mem_res_ready)
+                next = ALLOCATE;
+            ALLOCATE: begin  // Unconditional, state present to drive the write of read block
+                next = COMPARE_TAG;
+            end
+            default:      next = IDLE;  // TODO: What's the correct way to handle defaults
+        endcase
+    end
+
+    always_ff @(posedge clk or posedge rst) begin
+        if (rst)
+            state <= IDLE;
+        else
+            state <= next;
+    end
 endmodule

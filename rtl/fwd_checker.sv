@@ -25,9 +25,9 @@ module fwd_checker (
     assign fwd_aluout_rs2 = d_writes_rd && (d_rf_waddr_d != 0) && (rf_r_rs2 == d_rf_waddr_d);
     // Distance 2
     assign fwd_rfwdata_rs1 = a_writes_rd && (a_rf_waddr_d != 0)
-                                 && (rf_r_rs1 == a_rf_waddr_d) && !fwd_aluout_rs1;
+                             && (rf_r_rs1 == a_rf_waddr_d) && !fwd_aluout_rs1;
     assign fwd_rfwdata_rs2 = a_writes_rd && (a_rf_waddr_d != 0)
-                                 && (rf_r_rs2 == a_rf_waddr_d) && !fwd_aluout_rs2;
+                             && (rf_r_rs2 == a_rf_waddr_d) && !fwd_aluout_rs2;
 
     // Distance 3 (rf bypass: read the register being written)
     assign fwd_rfwdata_rfrdataa = m_writes_rd && (m_rf_waddr_d != 0) && (rf_r_rs1 == m_rf_waddr_d);

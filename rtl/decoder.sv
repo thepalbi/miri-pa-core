@@ -32,7 +32,7 @@ module decoder (
 
     assign aluin_b_is_imm = is_load || is_store || opcode == `OPCODE_OP_IMM;
     assign writes_rd = (opcode == `OPCODE_OP_IMM) || (opcode == `OPCODE_OP)
-                           || (opcode == `OPCODE_LOAD) || (opcode == `OPCODE_JAL);
+                       || (opcode == `OPCODE_LOAD) || (opcode == `OPCODE_JAL);
     assign is_load = opcode == `OPCODE_LOAD;
     assign is_store = opcode == `OPCODE_STORE;
     assign is_jal = opcode == `OPCODE_JAL;

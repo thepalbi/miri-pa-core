@@ -165,6 +165,11 @@ module cache #(
                 end
             end else if (alloc_wen && mem_res_ready) begin
                 data[req_index][curr_lru] <= mem_res_data;
+                meta[req_index][curr_lru] <= '{
+                    valid: 1,
+                    dirty: 0,
+                    tag:   req_tag
+                };
             end
         end
     end

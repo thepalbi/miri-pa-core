@@ -27,12 +27,6 @@ module cache #(
     input  [(`DATA_WORD_SIZE*words_per_block)-1:0] mem_res_data
 );
 
-    typedef ready_valid #(
-        .data_size(`DATA_WORD_SIZE * words_per_block)
-    )                   rv_mem;
-
-    typedef ready_valid rv_cpu;
-
     typedef enum {
         IDLE,
         COMPARE_TAG,
@@ -92,14 +86,17 @@ module cache #(
     logic                                            hit;
     logic                                            lru_after_hit;
     logic [words_per_block-1:0][`DATA_WORD_SIZE-1:0] picked_block;
+    logic [`DATA_WORD_SIZE-1:0]                      picked_word;
     logic                                            alloc_wen;
     logic                                            mem_req_addr_writeback;
-    rv_mem::rv_req_iface                             mem_req;
-    rv_cpu::rv_res_iface                             cpu_res;
-    logic                                            curr_lru;
-    logic [(`DATA_WORD_SIZE*words_per_block)-1:0]    curr_lru_data;
-    logic [`DATA_ADDR_SIZE-1:0] curr_lru_block_addr; // Mem addr of the LRU block
-    logic [`DATA_ADDR_SIZE-1:0] cpu_req_block_addr;
+    ready_valid #(
+        .data_size(`DATA_WORD_SIZE * words_per_block)
+    )::rv_req_iface                               mem_req;
+    ready_valid #()::rv_res_iface                 cpu_res;
+    logic                                         curr_lru;
+    logic [(`DATA_WORD_SIZE*words_per_block)-1:0] curr_lru_data;
+    logic [`DATA_ADDR_SIZE-1:0]                   curr_lru_block_addr; // Mem addr of the LRU block
+    logic [`DATA_ADDR_SIZE-1:0]                   cpu_req_block_addr;
 
     // Datapath
 
@@ -126,9 +123,6 @@ module cache #(
     assign curr_lru_block_addr = {block_meta_lru.tag, req_index, {wbp_bits {1'b0}}};
     assign cpu_req_block_addr = {req_tag, req_index, {wbp_bits {1'b0}}};
 
-    assign mem_req.addr = mem_req_addr_writeback ? curr_lru_block_addr : cpu_req_block_addr;
-    assign mem_req.data = curr_lru_data;
-
     always_comb begin : read_path_ctrl
         tag_compare_way1 = block_meta_way1.tag == req_tag;
         tag_compare_way2 = block_meta_way2.tag == req_tag;
@@ -138,7 +132,7 @@ module cache #(
 
         hit           = hit_way1 || hit_way2;
         picked_block  = hit_way1 ? data[req_index][0] : data[req_index][1];
-        cpu_res.data  = picked_block[req_word];
+        picked_word   = picked_block[req_word];
         lru_after_hit = hit_way1 ? 1 : 0;
     end
 
@@ -200,8 +194,11 @@ module cache #(
         mem_req.rw             = 0;
         mem_req.valid          = 0;
         mem_req_addr_writeback = 0;
+        mem_req.addr           = mem_req_addr_writeback ? curr_lru_block_addr : cpu_req_block_addr;
+        mem_req.data           = curr_lru_data;
 
         cpu_res.ready = 0;
+        cpu_res.data  = picked_word;
 
         case (state)
             IDLE: begin end

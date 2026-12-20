@@ -92,8 +92,7 @@ module cache #(
     logic                                            hit;
     logic                                            lru_after_hit;
     logic [words_per_block-1:0][`DATA_WORD_SIZE-1:0] picked_block;
-    logic [`DATA_WORD_SIZE-1:0]                      picked_word;
-    logic                                            data_wen;
+    logic                                            alloc_wen;
     logic                                            mem_req_addr_writeback;
     rv_mem::rv_req_iface                             mem_req;
     rv_cpu::rv_res_iface                             cpu_res;
@@ -111,7 +110,6 @@ module cache #(
     assign block_meta_way1 = meta[req_index][0];
     assign block_meta_way2 = meta[req_index][1];
     assign block_meta_lru = meta[req_index][curr_lru];
-    assign res_data = picked_word;
 
     assign res_ready = cpu_res.ready;
     assign res_data = cpu_res.data;
@@ -140,7 +138,7 @@ module cache #(
 
         hit           = hit_way1 || hit_way2;
         picked_block  = hit_way1 ? data[req_index][0] : data[req_index][1];
-        picked_word   = picked_block[req_word];
+        cpu_res.data  = picked_block[req_word];
         lru_after_hit = hit_way1 ? 1 : 0;
     end
 
@@ -154,7 +152,7 @@ module cache #(
             // To pick the "hitted" way, if !hit_way1, 0 will be written which means way 1. If not, way 2.
             if (hit) begin
                 lru[req_index] <= lru_after_hit;
-                if (req_rw && data_wen) begin
+                if (req_rw) begin
                     data[req_index][hit_way2][req_word] <= req_data;
                     meta[req_index][hit_way2] <= '{
                         valid: 1,
@@ -162,6 +160,8 @@ module cache #(
                         tag:   req_tag
                     };
                 end
+            end else if (alloc_wen && mem_res_ready) begin
+                data[req_index][curr_lru] <= mem_res_data;
             end
         end
     end
@@ -195,13 +195,12 @@ module cache #(
     end
 
     always_comb begin : fsm_state_ctrl
-        data_wen = 0;
+        alloc_wen = 0;
 
         mem_req.rw             = 0;
         mem_req.valid          = 0;
         mem_req_addr_writeback = 0;
 
-        cpu_res.data  = 0;
         cpu_res.ready = 0;
 
         case (state)
@@ -220,7 +219,7 @@ module cache #(
                 mem_req.valid = 1;
             end
             ALLOCATE: begin
-                data_wen = 1;
+                alloc_wen = 1;
             end
         endcase
     end

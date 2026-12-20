@@ -94,11 +94,13 @@ module cache #(
     logic [words_per_block-1:0][`DATA_WORD_SIZE-1:0] picked_block;
     logic [`DATA_WORD_SIZE-1:0]                      picked_word;
     logic                                            data_wen;
+    logic                                            mem_req_addr_writeback;
     rv_mem::rv_req_iface                             mem_req;
     rv_cpu::rv_res_iface                             cpu_res;
     logic                                            curr_lru;
-    logic [`DATA_ADDR_SIZE-1:0]                      curr_lru_addr; // Mem addr of the LRU block
     logic [(`DATA_WORD_SIZE*words_per_block)-1:0]    curr_lru_data;
+    logic [`DATA_ADDR_SIZE-1:0] curr_lru_block_addr; // Mem addr of the LRU block
+    logic [`DATA_ADDR_SIZE-1:0] cpu_req_block_addr;
 
     // Datapath
 
@@ -121,8 +123,13 @@ module cache #(
 
     // curr_lru will pick the "least recently used block"
     assign curr_lru = lru[req_index];
-    assign curr_lru_addr = {block_meta_lru.tag, req_index, {wbp_bits {1'b0}}};
     assign curr_lru_data = data[req_index][curr_lru];
+
+    assign curr_lru_block_addr = {block_meta_lru.tag, req_index, {wbp_bits {1'b0}}};
+    assign cpu_req_block_addr = {req_tag, req_index, {wbp_bits {1'b0}}};
+
+    assign mem_req.addr = mem_req_addr_writeback ? curr_lru_block_addr : cpu_req_block_addr;
+    assign mem_req.data = curr_lru_data;
 
     always_comb begin : read_path_ctrl
         tag_compare_way1 = block_meta_way1.tag == req_tag;
@@ -190,10 +197,9 @@ module cache #(
     always_comb begin : fsm_state_ctrl
         data_wen = 0;
 
-        mem_req.addr  = curr_lru_addr;
-        mem_req.data  = curr_lru_data;
-        mem_req.rw    = 0;
-        mem_req.valid = 0;
+        mem_req.rw             = 0;
+        mem_req.valid          = 0;
+        mem_req_addr_writeback = 0;
 
         cpu_res.data  = 0;
         cpu_res.ready = 0;
@@ -206,8 +212,9 @@ module cache #(
             end
             default: begin end
             WRITE_BACK: begin
-                mem_req.rw    = 1;
-                mem_req.valid = 1;
+                mem_req.rw             = 1;
+                mem_req.valid          = 1;
+                mem_req_addr_writeback = 1;
             end
             MEM_READ_REQ: begin
                 mem_req.valid = 1;

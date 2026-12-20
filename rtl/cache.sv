@@ -32,7 +32,6 @@ module cache #(
         COMPARE_TAG,
         REQ_READY,
         WRITE_BACK,
-        MEM_READ_REQ,
         ALLOCATE
     } state_t;
     state_t state, next;
@@ -174,7 +173,7 @@ module cache #(
     always_comb begin : fsm_next_state_pick
         next = state;
         case (state)
-            IDLE:         if (req_valid)
+            IDLE:       if (req_valid)
                 next = COMPARE_TAG;
             COMPARE_TAG: begin
                 if (hit)
@@ -182,19 +181,18 @@ module cache #(
                 else if (!hit && block_meta_lru.valid && block_meta_lru.dirty)
                     next = WRITE_BACK;
                 else  // miss and either not valid block or clean
-                    next = MEM_READ_REQ;
+                    next = ALLOCATE;
             end
-            WRITE_BACK:   if (mem_res_ready)
-                next = MEM_READ_REQ;
-            MEM_READ_REQ: if (mem_res_ready)
+            WRITE_BACK: if (mem_res_ready)
                 next = ALLOCATE;
-            ALLOCATE: begin  // Unconditional, state present to drive the write of read block
-                next = COMPARE_TAG;
+            ALLOCATE: begin
+                if (mem_res_ready)
+                    next = COMPARE_TAG;
             end
             REQ_READY: begin
                 next = IDLE;
             end
-            default:      next = IDLE;  // TODO: What's the correct way to handle defaults
+            default:    next = IDLE;  // TODO: What's the correct way to handle defaults
         endcase
     end
 
@@ -222,11 +220,9 @@ module cache #(
                 mem_req.valid          = 1;
                 mem_req_addr_writeback = 1;
             end
-            MEM_READ_REQ: begin
-                mem_req.valid = 1;
-            end
             ALLOCATE: begin
-                alloc_wen = 1;
+                mem_req.valid = 1;
+                alloc_wen     = 1;
             end
         endcase
     end

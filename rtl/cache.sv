@@ -1,6 +1,7 @@
 `timescale 1ns / 1ps
 
 `include "constants.sv"
+`include "interfaces.sv"
 
 module cache #(
     parameter num_sets        = 2,
@@ -26,9 +27,16 @@ module cache #(
     input  [(`DATA_WORD_SIZE*words_per_block)-1:0] mem_res_data
 );
 
+    typedef ready_valid #(
+        .data_size(`DATA_WORD_SIZE * words_per_block)
+    )                   rv_mem;
+
+    typedef ready_valid rv_cpu;
+
     typedef enum {
         IDLE,
         COMPARE_TAG,
+        REQ_READY,
         WRITE_BACK,
         MEM_READ_REQ,
         ALLOCATE
@@ -39,11 +47,8 @@ module cache #(
     // index bits are located in [index_bits - 1: wpb_bits].
     localparam wbp_bits   = $clog2(words_per_block) + 2;
     localparam index_bits = $clog2(num_sets) + wbp_bits;
-
     localparam tag_size   = `DATA_ADDR_SIZE - index_bits;
-    localparam meta_size  = tag_size + 2;  // valid, dirty
     localparam ways       = 2;
-    localparam block_size = `DATA_WORD_SIZE * words_per_block;
 
     typedef struct packed {
         logic                valid;
@@ -66,7 +71,7 @@ module cache #(
     // State
 
     // The cache's data is expressed as a 2d data array. Rows are the sets, and cols are the ways.
-    reg [`DATA_WORD_SIZE-1:0] data[num_sets-1:0][ways-1:0][words_per_block-1:0];
+    reg [words_per_block-1:0][`DATA_WORD_SIZE-1:0] data[num_sets-1:0][ways-1:0];
 
     meta_t meta[num_sets-1:0][ways-1:0];
 
@@ -74,20 +79,26 @@ module cache #(
 
     // Control signals declaration
 
-    logic [tag_size-1:0]                req_tag;
-    logic [$clog2(num_sets)-1:0]        req_index;
-    logic [$clog2(words_per_block)-1:0] req_word;
-    meta_t                              block_meta_way1;
-    meta_t                              block_meta_way2;
-    meta_t                              block_meta_lru;
-    logic                               tag_compare_way1;
-    logic                               tag_compare_way2;
-    logic                               hit_way1;
-    logic                               hit_way2;
-    logic                               hit;
-    logic                               curr_lru;
-    logic [`DATA_WORD_SIZE-1:0]         picked_block[words_per_block-1:0];
-    logic [`DATA_WORD_SIZE-1:0]         picked_word;
+    logic [tag_size-1:0]                             req_tag;
+    logic [$clog2(num_sets)-1:0]                     req_index;
+    logic [$clog2(words_per_block)-1:0]              req_word;
+    meta_t                                           block_meta_way1;
+    meta_t                                           block_meta_way2;
+    meta_t                                           block_meta_lru;
+    logic                                            tag_compare_way1;
+    logic                                            tag_compare_way2;
+    logic                                            hit_way1;
+    logic                                            hit_way2;
+    logic                                            hit;
+    logic                                            lru_after_hit;
+    logic [words_per_block-1:0][`DATA_WORD_SIZE-1:0] picked_block;
+    logic [`DATA_WORD_SIZE-1:0]                      picked_word;
+    logic                                            data_wen;
+    rv_mem::rv_req_iface                             mem_req;
+    rv_cpu::rv_res_iface                             cpu_res;
+    logic                                            curr_lru;
+    logic [`DATA_ADDR_SIZE-1:0]                      curr_lru_addr; // Mem addr of the LRU block
+    logic [(`DATA_WORD_SIZE*words_per_block)-1:0]    curr_lru_data;
 
     // Datapath
 
@@ -95,22 +106,35 @@ module cache #(
     assign req_index = req_addr[index_bits-1:wbp_bits];
     assign req_tag = req_addr[`DATA_ADDR_SIZE-1:index_bits];
 
-    assign curr_lru = lru[req_index];
     assign block_meta_way1 = meta[req_index][0];
     assign block_meta_way2 = meta[req_index][1];
     assign block_meta_lru = meta[req_index][curr_lru];
     assign res_data = picked_word;
 
-    always_comb begin : read_path
+    assign res_ready = cpu_res.ready;
+    assign res_data = cpu_res.data;
+
+    assign mem_req_rw = mem_req.rw;
+    assign mem_req_valid = mem_req.valid;
+    assign mem_req_addr = mem_req.addr;
+    assign mem_req_data = mem_req.data;
+
+    // curr_lru will pick the "least recently used block"
+    assign curr_lru = lru[req_index];
+    assign curr_lru_addr = {block_meta_lru.tag, req_index, {wbp_bits {1'b0}}};
+    assign curr_lru_data = data[req_index][curr_lru];
+
+    always_comb begin : read_path_ctrl
         tag_compare_way1 = block_meta_way1.tag == req_tag;
         tag_compare_way2 = block_meta_way2.tag == req_tag;
 
         hit_way1 = tag_compare_way1 && block_meta_way1.valid;
         hit_way2 = tag_compare_way2 && block_meta_way2.valid;
 
-        hit          = hit_way1 || hit_way2;
-        picked_block = hit_way1 ? data[req_index][0] : data[req_index][1];
-        picked_word  = picked_block[req_word];
+        hit           = hit_way1 || hit_way2;
+        picked_block  = hit_way1 ? data[req_index][0] : data[req_index][1];
+        picked_word   = picked_block[req_word];
+        lru_after_hit = hit_way1 ? 1 : 0;
     end
 
     always_ff @(posedge clk or posedge rst) begin
@@ -120,29 +144,31 @@ module cache #(
                 meta[i][0] <= 0;
             end
         end else begin
+            // To pick the "hitted" way, if !hit_way1, 0 will be written which means way 1. If not, way 2.
             if (hit) begin
-                lru[req_index] <= hit_way2;  // If !hit_way1, 0 will be written which means way 1
-            end else begin
-
+                lru[req_index] <= lru_after_hit;
+                if (req_rw && data_wen) begin
+                    data[req_index][hit_way2][req_word] <= req_data;
+                    meta[req_index][hit_way2] <= '{
+                        valid: 1,
+                        dirty: 1,
+                        tag:   req_tag
+                    };
+                end
             end
         end
     end
 
-    always_ff @(pos) begin
-
-    end
-
     // FSM
-    always_comb begin : next_state_pick
+    always_comb begin : fsm_next_state_pick
         next = state;
         case (state)
             IDLE:         if (req_valid)
                 next = COMPARE_TAG;
             COMPARE_TAG: begin
                 if (hit)
-                    next = IDLE;
-                else if (!hit && block_valid
-                             && block_dirty)  // TODO: In here I need to pick which block to write
+                    next = REQ_READY;
+                else if (!hit && block_meta_lru.valid && block_meta_lru.dirty)
                     next = WRITE_BACK;
                 else  // miss and either not valid block or clean
                     next = MEM_READ_REQ;
@@ -154,7 +180,41 @@ module cache #(
             ALLOCATE: begin  // Unconditional, state present to drive the write of read block
                 next = COMPARE_TAG;
             end
+            REQ_READY: begin
+                next = IDLE;
+            end
             default:      next = IDLE;  // TODO: What's the correct way to handle defaults
+        endcase
+    end
+
+    always_comb begin : fsm_state_ctrl
+        data_wen = 0;
+
+        mem_req.addr  = curr_lru_addr;
+        mem_req.data  = curr_lru_data;
+        mem_req.rw    = 0;
+        mem_req.valid = 0;
+
+        cpu_res.data  = 0;
+        cpu_res.ready = 0;
+
+        case (state)
+            IDLE: begin end
+            COMPARE_TAG: begin end
+            REQ_READY: begin
+                cpu_res.ready = 1;
+            end
+            default: begin end
+            WRITE_BACK: begin
+                mem_req.rw    = 1;
+                mem_req.valid = 1;
+            end
+            MEM_READ_REQ: begin
+                mem_req.valid = 1;
+            end
+            ALLOCATE: begin
+                data_wen = 1;
+            end
         endcase
     end
 

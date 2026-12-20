@@ -1,6 +1,6 @@
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import FallingEdge, RisingEdge
+from cocotb.triggers import FallingEdge, RisingEdge, Timer
 
 VERILOG_SOURCES = "cache.sv"
 TOPMODEL = "cache"
@@ -15,12 +15,20 @@ BLOCK_DATA = sum(word << (DATA_WORD_SIZE * i) for i, word in enumerate(WORDS))
 
 
 class SlaveMemory:
-    """Single valid/ready-pair slave memory.
+    """Single valid/ready-pair slave memory modeled as a rising-edge FSM.
 
     The cache holds mem_req_valid (and rw/addr/data) until mem_res_ready is
     sampled high.  On the handshake edge, a read returns mem_res_data and a
     write commits mem_req_data.
+
+    The FSM samples the cache outputs on rising edges (pre-edge values, like
+    a synchronous slave) and updates its registered outputs just after the
+    edge.
     """
+
+    IDLE = 0
+    WAIT = 1
+    RESPOND = 2
 
     def __init__(self, dut, read_latency=5, write_latency=5, initial=None):
         self.dut = dut
@@ -29,6 +37,12 @@ class SlaveMemory:
         self.mem = {} if initial is None else dict(initial)
         self.requests = []
         self.responses = []
+        self.state = self.IDLE
+        self.wait = 0
+        self.pending = None  # (rw, addr, write_data)
+        self.ready_out = 0
+        self.resp_data_out = 0
+        self.cycle = 0
         self._task = None
 
     def start(self):
@@ -36,77 +50,88 @@ class SlaveMemory:
         self.dut.mem_res_data.value = 0
         self._task = cocotb.start_soon(self._run())
 
+    def _reset_fsm(self):
+        self.state = self.IDLE
+        self.wait = 0
+        self.pending = None
+        self.ready_out = 0
+        self.resp_data_out = 0
+
+    def _accept_request(self, rw, addr, write_data):
+        self.pending = (rw, addr, write_data)
+        self.requests.append(
+            {
+                "cycle": self.cycle,
+                "rw": rw,
+                "addr": addr,
+                "data": write_data,
+            }
+        )
+        latency = self.write_latency if rw else self.read_latency
+        self.wait = latency - 1
+        self.state = self.RESPOND if self.wait == 0 else self.WAIT
+
+    def _fsm_step(self):
+        dut = self.dut
+        valid = int(dut.mem_req_valid.value)
+        rw = int(dut.mem_req_rw.value)
+        addr = int(dut.mem_req_addr.value)
+        write_data = int(dut.mem_req_data.value)
+
+        if self.state == self.IDLE:
+            # IDLE: ready low; start serving a request when valid is seen.
+            self.ready_out = 0
+            self.resp_data_out = 0
+            if valid:
+                self._accept_request(rw, addr, write_data)
+
+        elif self.state == self.WAIT:
+            # WAIT: count down the read/write latency.
+            self.ready_out = 0
+            self.resp_data_out = 0
+            self.wait -= 1
+            if self.wait == 0:
+                self.state = self.RESPOND
+
+        elif self.state == self.RESPOND:
+            if self.pending is None:
+                raise ValueError(
+                    "SlaveMemory is in RESPOND state, pending should not be None"
+                )
+            pend_rw, pend_addr, pend_data = self.pending
+            if pend_rw:
+                self.mem[pend_addr] = pend_data
+            else:
+                self.resp_data_out = self.mem.get(pend_addr, 0)
+            self.responses.append(
+                {
+                    "cycle": self.cycle,
+                    "rw": pend_rw,
+                    "addr": pend_addr,
+                    "data": pend_data,
+                }
+            )
+            self.pending = None
+            self.ready_out = 1
+            self.state = self.IDLE
+
     async def _run(self):
         dut = self.dut
-        state = "IDLE"
-        wait = 0
-        pending = None  # (rw, addr, write_data)
-        cycle = 0
-
         while True:
             await FallingEdge(dut.clk)
-            cycle += 1
+            self.cycle += 1
 
             if int(dut.rst.value):
-                state = "IDLE"
-                wait = 0
-                pending = None
-                dut.mem_res_ready.value = 0
-                dut.mem_res_data.value = 0
-                continue
-
-            valid = int(dut.mem_req_valid.value)
-            rw = int(dut.mem_req_rw.value)
-            addr = int(dut.mem_req_addr.value)
-            write_data = int(dut.mem_req_data.value)
-
-            if state == "RESPOND":
-                # Ready was driven high during the previous cycle, so the
-                # cache sampled the handshake at the rising edge just before
-                # this falling edge.
-                prev_rw, prev_addr, prev_data = pending
-                if prev_rw:
-                    self.mem[prev_addr] = prev_data
-                self.responses.append(
-                    {
-                        "cycle": cycle,
-                        "rw": prev_rw,
-                        "addr": prev_addr,
-                        "data": prev_data,
-                    }
-                )
-                pending = None
-                state = "IDLE"
-                # Fall through: a new request may already be presented in
-                # this cycle (e.g. the read immediately after a write-back).
-
-            if state == "IDLE":
-                if valid:
-                    pending = (rw, addr, write_data)
-                    self.requests.append(
-                        {
-                            "cycle": cycle,
-                            "rw": rw,
-                            "addr": addr,
-                            "data": write_data,
-                        }
-                    )
-                    latency = self.write_latency if rw else self.read_latency
-                    wait = latency - 1
-                    state = "RESPOND" if wait == 0 else "WAIT"
-            elif state == "WAIT":
-                wait -= 1
-                if wait == 0:
-                    state = "RESPOND"
-
-            if state == "RESPOND":
-                pending_rw, pending_addr, _ = pending
-                read_data = 0 if pending_rw else self.mem.get(pending_addr, 0)
-                dut.mem_res_ready.value = 1
-                dut.mem_res_data.value = read_data
+                self._reset_fsm()
             else:
-                dut.mem_res_ready.value = 0
-                dut.mem_res_data.value = 0
+                self._fsm_step()
+
+            await RisingEdge(dut.clk)
+            # Apply registered outputs just after the clock edge so the DUT
+            # sees them on the next rising edge.
+            await Timer(1, unit="ns")
+            dut.mem_res_ready.value = self.ready_out
+            dut.mem_res_data.value = self.resp_data_out
 
 
 async def cpu_read(dut, addr, memory, timeout_cycles=40):

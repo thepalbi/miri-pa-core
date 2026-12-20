@@ -53,7 +53,7 @@ module cache #(
     initial begin : debug_req_addr_format
         $display("req_addr format: [   tag   |   idx   |   wrd   |   byt   |wib]");
         $display(
-            "req_addr format: [31      %d|%d      %d|%d %d|1 0]",
+            "req_addr format: [31 %d|%d %d|%d %d|1 0]",
             index_bits,
             index_bits - 1,
             wbp_bits,
@@ -70,6 +70,10 @@ module cache #(
     meta_t meta[num_sets-1:0][ways-1:0];
 
     reg lru[num_sets-1:0];
+
+    `ifdef DEBUG_CACHE
+        integer clk_ctr;
+    `endif
 
     // Control signals declaration
 
@@ -138,11 +142,17 @@ module cache #(
 
     always_ff @(posedge clk or posedge rst) begin
         if (rst) begin
+            `ifdef DEBUG_CACHE
+                clk_ctr <= 0;
+            `endif
             for (int i = 0; i < num_sets; i++) begin
                 lru[i]     <= 0;
                 meta[i][0] <= 0;
             end
         end else begin
+            `ifdef DEBUG_CACHE
+                clk_ctr <= clk_ctr + 1;
+            `endif
             // To pick the "hitted" way, if !hit_way1, 0 will be written which means way 1. If not, way 2.
             if (hit) begin
                 lru[req_index] <= lru_after_hit;
@@ -221,10 +231,16 @@ module cache #(
         endcase
     end
 
-    always_ff @(posedge clk or posedge rst) begin : next_state_write
-        if (rst)
+    always_ff @(posedge clk or posedge rst) begin : fsm_next_state_write
+        if (rst) begin
+            $display("[fsm_next_state_write] [clk %d] rst, next_state = IDLE", clk_ctr);
             state <= IDLE;
-        else
+        end else begin
+            `ifdef DEBUG_CACHE
+                if (state != next)
+                $display("[fsm_next_state_write] [clk %d] clk, next_state = %s", clk_ctr, next.name);
+            `endif
             state <= next;
+        end
     end
 endmodule

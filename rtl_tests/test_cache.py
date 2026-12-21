@@ -118,18 +118,17 @@ class SlaveMemory:
     async def _run(self):
         dut = self.dut
         while True:
-            await FallingEdge(dut.clk)
             self.cycle += 1
+            # Awaiting for rising edge + delta, allowing model to see valid in same cycle,
+            # and move states
+            await RisingEdge(dut.clk)
+            await Timer(1, unit="ns")
 
             if int(dut.rst.value):
                 self._reset_fsm()
             else:
                 self._fsm_step()
 
-            await RisingEdge(dut.clk)
-            # Apply registered outputs just after the clock edge so the DUT
-            # sees them on the next rising edge.
-            await Timer(1, unit="ns")
             dut.mem_res_ready.value = self.ready_out
             dut.mem_res_data.value = self.resp_data_out
 

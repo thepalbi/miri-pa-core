@@ -22,7 +22,7 @@ module hzd_checker (
 
     // Hazard load-use (stall fetch and make nop)
     assign load_use = d_is_load & (d_rf_waddr_d != 0)
-                      & (rf_r_rs1 == d_rf_waddr_d | rf_r_rs2 == d_rf_waddr_d);
+                          & (rf_r_rs1 == d_rf_waddr_d | rf_r_rs2 == d_rf_waddr_d);
 
     assign do_jump = a_btaken | a_is_jal;
 

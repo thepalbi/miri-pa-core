@@ -93,8 +93,8 @@ module cache #(
     logic                                            mem_req_addr_writeback;
     logic                                            curr_lru;
     logic [(`DATA_WORD_SIZE*words_per_block)-1:0]    curr_lru_data;
-    logic [`DATA_ADDR_SIZE-1:0] curr_lru_block_addr; // Mem addr of the LRU block
-    logic [`DATA_ADDR_SIZE-1:0] cpu_req_block_addr;
+    logic [`DATA_ADDR_SIZE-1:0]                      curr_lru_block_addr; // Mem addr of the LRU block
+    logic [`DATA_ADDR_SIZE-1:0]                      cpu_req_block_addr;
 
     // TODO: Should rename this vars or look for a way to kill them
     logic fsm_mem_req_rw;

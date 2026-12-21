@@ -1,7 +1,6 @@
 `timescale 1ns / 1ps
 
 `include "constants.sv"
-`include "interfaces.sv"
 
 module cache #(
     parameter num_sets        = 2,
@@ -92,13 +91,14 @@ module cache #(
     logic                                            alloc_wen;
     logic                                            ready_en;
     logic                                            mem_req_addr_writeback;
-    ready_valid #(
-        .data_size(`DATA_WORD_SIZE * words_per_block)
-    )::rv_req_iface                               mem_req;
-    logic                                         curr_lru;
-    logic [(`DATA_WORD_SIZE*words_per_block)-1:0] curr_lru_data;
-    logic [`DATA_ADDR_SIZE-1:0]                   curr_lru_block_addr; // Mem addr of the LRU block
-    logic [`DATA_ADDR_SIZE-1:0]                   cpu_req_block_addr;
+    logic                                            curr_lru;
+    logic [(`DATA_WORD_SIZE*words_per_block)-1:0]    curr_lru_data;
+    logic [`DATA_ADDR_SIZE-1:0] curr_lru_block_addr; // Mem addr of the LRU block
+    logic [`DATA_ADDR_SIZE-1:0] cpu_req_block_addr;
+
+    // TODO: Should rename this vars or look for a way to kill them
+    logic fsm_mem_req_rw;
+    logic fsm_mem_req_valid;
 
     // Datapath
 
@@ -113,10 +113,10 @@ module cache #(
     assign res_ready = ready_en && hit;
     assign res_data = picked_word;
 
-    assign mem_req_rw = mem_req.rw;
-    assign mem_req_valid = mem_req.valid;
-    assign mem_req_addr = mem_req.addr;
-    assign mem_req_data = mem_req.data;
+    assign mem_req_rw = fsm_mem_req_rw;
+    assign mem_req_valid = fsm_mem_req_valid;
+    assign mem_req_addr = mem_req_addr_writeback ? curr_lru_block_addr : cpu_req_block_addr;
+    assign mem_req_data = curr_lru_data;
 
     // curr_lru will pick the "least recently used block"
     assign curr_lru = lru[req_index];
@@ -146,6 +146,7 @@ module cache #(
             for (int i = 0; i < num_sets; i++) begin
                 lru[i]     <= 0;
                 meta[i][0] <= 0;
+                meta[i][1] <= 0;
             end
         end else begin
             `ifdef DEBUG_CACHE
@@ -201,11 +202,9 @@ module cache #(
         alloc_wen = 0;
         ready_en  = 0;
 
-        mem_req.rw             = 0;
-        mem_req.valid          = 0;
+        fsm_mem_req_rw         = 0;
+        fsm_mem_req_valid      = 0;
         mem_req_addr_writeback = 0;
-        mem_req.addr           = mem_req_addr_writeback ? curr_lru_block_addr : cpu_req_block_addr;
-        mem_req.data           = curr_lru_data;
 
         case (state)
             IDLE: begin end
@@ -214,13 +213,13 @@ module cache #(
             end
             default: begin end
             WRITE_BACK: begin
-                mem_req.rw             = 1;
-                mem_req.valid          = 1;
+                fsm_mem_req_rw         = 1;
+                fsm_mem_req_valid      = 1;
                 mem_req_addr_writeback = 1;
             end
             ALLOCATE: begin
-                mem_req.valid = 1;
-                alloc_wen     = 1;
+                fsm_mem_req_valid = 1;
+                alloc_wen         = 1;
             end
         endcase
     end

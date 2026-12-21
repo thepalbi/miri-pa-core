@@ -30,7 +30,6 @@ module cache #(
     typedef enum {
         IDLE,
         COMPARE_TAG,
-        REQ_READY,
         WRITE_BACK,
         ALLOCATE
     } state_t;
@@ -91,11 +90,11 @@ module cache #(
     logic [words_per_block-1:0][`DATA_WORD_SIZE-1:0] picked_block;
     logic [`DATA_WORD_SIZE-1:0]                      picked_word;
     logic                                            alloc_wen;
+    logic                                            ready_en;
     logic                                            mem_req_addr_writeback;
     ready_valid #(
         .data_size(`DATA_WORD_SIZE * words_per_block)
     )::rv_req_iface                               mem_req;
-    ready_valid #()::rv_res_iface                 cpu_res;
     logic                                         curr_lru;
     logic [(`DATA_WORD_SIZE*words_per_block)-1:0] curr_lru_data;
     logic [`DATA_ADDR_SIZE-1:0]                   curr_lru_block_addr; // Mem addr of the LRU block
@@ -111,8 +110,8 @@ module cache #(
     assign block_meta_way2 = meta[req_index][1];
     assign block_meta_lru = meta[req_index][curr_lru];
 
-    assign res_ready = cpu_res.ready;
-    assign res_data = cpu_res.data;
+    assign res_ready = ready_en && hit;
+    assign res_data = picked_word;
 
     assign mem_req_rw = mem_req.rw;
     assign mem_req_valid = mem_req.valid;
@@ -182,7 +181,7 @@ module cache #(
                 next = COMPARE_TAG;
             COMPARE_TAG: begin
                 if (hit)
-                    next = REQ_READY;
+                    next = IDLE;
                 else if (!hit && block_meta_lru.valid && block_meta_lru.dirty)
                     next = WRITE_BACK;
                 else  // miss and either not valid block or clean
@@ -194,15 +193,13 @@ module cache #(
                 if (mem_res_ready)
                     next = COMPARE_TAG;
             end
-            REQ_READY: begin
-                next = IDLE;
-            end
             default:    next = IDLE;  // TODO: What's the correct way to handle defaults
         endcase
     end
 
     always_comb begin : fsm_state_ctrl
         alloc_wen = 0;
+        ready_en  = 0;
 
         mem_req.rw             = 0;
         mem_req.valid          = 0;
@@ -210,14 +207,10 @@ module cache #(
         mem_req.addr           = mem_req_addr_writeback ? curr_lru_block_addr : cpu_req_block_addr;
         mem_req.data           = curr_lru_data;
 
-        cpu_res.ready = 0;
-        cpu_res.data  = picked_word;
-
         case (state)
             IDLE: begin end
-            COMPARE_TAG: begin end
-            REQ_READY: begin
-                cpu_res.ready = 1;
+            COMPARE_TAG: begin
+                ready_en = 1;
             end
             default: begin end
             WRITE_BACK: begin

@@ -194,7 +194,7 @@ module cache #(
                 if (mem_res_ready)
                     next = COMPARE_TAG;
             end
-            default:    next = IDLE;  // TODO: What's the correct way to handle defaults
+            default: begin end
         endcase
     end
 
@@ -211,7 +211,6 @@ module cache #(
             COMPARE_TAG: begin
                 ready_en = 1;
             end
-            default: begin end
             WRITE_BACK: begin
                 fsm_mem_req_rw         = 1;
                 fsm_mem_req_valid      = 1;
@@ -221,6 +220,7 @@ module cache #(
                 fsm_mem_req_valid = 1;
                 alloc_wen         = 1;
             end
+            default: begin end
         endcase
     end
 

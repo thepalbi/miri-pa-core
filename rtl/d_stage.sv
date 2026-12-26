@@ -6,6 +6,7 @@ module d_stage (
     input  logic                       clk,
     input  logic                       rst,
     input  logic                       run,
+    input  logic                       stall,
 
     input  logic                       hzd_nop_d,
 
@@ -158,6 +159,24 @@ module d_stage (
             d_fwd_aluout_rs2  <= 0;
             d_fwd_rfwdata_rs1 <= 0;
             d_fwd_rfwdata_rs2 <= 0;
+        end else if (stall) begin
+            d_rf_waddr_d      <= d_rf_waddr_d;
+            d_rs1_data        <= d_rs1_data;
+            d_rs2_data        <= d_rs2_data;
+            d_aluin_b_is_imm  <= d_aluin_b_is_imm;
+            d_imm             <= d_imm;
+            d_pc_tgt          <= d_pc_tgt;
+            d_opcode          <= d_opcode;
+            d_funct3          <= d_funct3;
+            d_funct7          <= d_funct7;
+            d_writes_rd       <= d_writes_rd;
+            d_is_store        <= d_is_store;
+            d_is_load         <= d_is_load;
+            d_is_jal          <= d_is_jal;
+            d_fwd_aluout_rs1  <= d_fwd_aluout_rs1;
+            d_fwd_aluout_rs2  <= d_fwd_aluout_rs2;
+            d_fwd_rfwdata_rs1 <= d_fwd_rfwdata_rs1;
+            d_fwd_rfwdata_rs2 <= d_fwd_rfwdata_rs2;
         end else begin
             d_rf_waddr_d      <= rf_waddr_d;
             d_rs1_data        <= rs1_data;

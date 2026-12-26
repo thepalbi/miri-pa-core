@@ -5,6 +5,7 @@
 module a_stage (
     input  logic                       clk,
     input  logic                       rst,
+    input  logic                       stall,
 
     input  logic [`DATA_WORD_SIZE-1:0] d_rs1_data,
     input  logic [`DATA_WORD_SIZE-1:0] d_rs2_data,
@@ -86,6 +87,13 @@ module a_stage (
             a_is_load    <= 0;
             a_writes_rd  <= 0;
             a_rf_waddr_d <= 0;
+        end else if (stall) begin
+            a_aluout     <= a_aluout;
+            a_rs2_data   <= a_rs2_data;
+            a_is_store   <= a_is_store;
+            a_is_load    <= a_is_load;
+            a_writes_rd  <= a_writes_rd;
+            a_rf_waddr_d <= a_rf_waddr_d;
         end else begin
             a_aluout     <= aluout;
             a_rs2_data   <= rs2_data;

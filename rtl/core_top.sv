@@ -3,22 +3,32 @@
 `include "constants.sv"
 
 module core_top (
-    input logic                       clk,
-    input logic                       rst,
-    input logic                       run,
-    input logic                       imem_w_en,
-    input logic                       imem_rst,
-    input logic [`DATA_ADDR_SIZE-1:0] imem_waddr,
-    input logic [`DATA_WORD_SIZE-1:0] imem_wdata
+    input  logic                                             clk,
+    input  logic                                             rst,
+    input  logic                                             run,
+
+    // Instruction cache to memory interface
+    output logic                                             l1i_mem_req_rw,
+    output logic                                             l1i_mem_req_valid,
+    input  logic                                             l1i_mem_res_ready,
+    output logic [`DATA_ADDR_SIZE-1:0]                       l1i_mem_req_addr,
+    output logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] l1i_mem_req_data,
+    input  logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] l1i_mem_res_data,
+
+    // Data cache to memory interface
+    output logic                                             l1d_mem_req_rw,
+    output logic                                             l1d_mem_req_valid,
+    input  logic                                             l1d_mem_res_ready,
+    output logic [`DATA_ADDR_SIZE-1:0]                       l1d_mem_req_addr,
+    output logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] l1d_mem_req_data,
+    input  logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] l1d_mem_res_data
 );
 
     // ## SIGNALS
 
     // General control signals
-    logic [`DATA_ADDR_SIZE-1:0] pc;
     logic [`DATA_WORD_SIZE-1:0] ir;
     logic [`DATA_ADDR_SIZE-1:0] f_ir_pc;
-    logic                       stall;
 
     // Register file signals
     // read
@@ -31,15 +41,21 @@ module core_top (
     logic [4:0]                 rf_waddr;
     logic [`DATA_WORD_SIZE-1:0] rf_wdata;
 
-    // DMEM signals
-    logic                       dmem_wen;
-    logic [`DATA_WORD_SIZE-1:0] dmem_rdata;
-    logic [`DATA_ADDR_SIZE-1:0] dmem_rwaddr;
-    logic [`DATA_WORD_SIZE-1:0] dmem_wdata;
+    // Instruction cache signals
+    logic                       l1i_req_rw;
+    logic                       l1i_req_valid;
+    logic                       l1i_res_ready;
+    logic [`DATA_ADDR_SIZE-1:0] l1i_req_addr;
+    logic [`DATA_WORD_SIZE-1:0] l1i_req_data;
+    logic [`DATA_WORD_SIZE-1:0] l1i_res_data;
 
-    // IMEM signals
-    logic [`DATA_ADDR_SIZE-1:0] imem_raddr;
-    logic [`DATA_WORD_SIZE-1:0] imem_rdata;
+    // Data cache signals
+    logic                       l1d_req_rw;
+    logic                       l1d_req_valid;
+    logic                       l1d_res_ready;
+    logic [`DATA_ADDR_SIZE-1:0] l1d_req_addr;
+    logic [`DATA_WORD_SIZE-1:0] l1d_req_data;
+    logic [`DATA_WORD_SIZE-1:0] l1d_res_data;
 
     // D-stage signals
     logic [4:0]                 d_rf_waddr_d;
@@ -61,7 +77,12 @@ module core_top (
     logic                       d_fwd_rfwdata_rs2;
 
     // Hazard signals
+    logic f_wait;
+    logic m_wait;
     logic hzd_stall_f;
+    logic hzd_stall_d;
+    logic hzd_stall_a;
+    logic hzd_stall_m;
     logic hzd_nop_d;
     logic hzd_nop_f;
     logic hzd_redirect_pc;
@@ -84,33 +105,51 @@ module core_top (
     logic [`DATA_WORD_SIZE-1:0] m_aluout;
     logic [4:0]                 m_rf_waddr_d;
 
-    // ## datapath
-
-    assign imem_raddr = pc;
-
     // ## modules
     // ### common
 
-    memory_bank
-      imem (
-        .clk   (clk),
-        .rst   (imem_rst),
-        .wen   (imem_w_en),
-        .waddr (imem_waddr),
-        .wdata (imem_wdata),
-        .raddr (imem_raddr),
-        .rdata (imem_rdata)
+    cache #(
+        .num_sets        (`L1_NUM_SETS),
+        .words_per_block (`L1_WORDS_PER_BLOCK)
+    ) l1i (
+        .clk           (clk),
+        .rst           (rst),
+
+        .req_rw        (l1i_req_rw),
+        .req_valid     (l1i_req_valid),
+        .res_ready     (l1i_res_ready),
+        .req_addr      (l1i_req_addr),
+        .req_data      (l1i_req_data),
+        .res_data      (l1i_res_data),
+
+        .mem_req_rw    (l1i_mem_req_rw),
+        .mem_req_valid (l1i_mem_req_valid),
+        .mem_res_ready (l1i_mem_res_ready),
+        .mem_req_addr  (l1i_mem_req_addr),
+        .mem_req_data  (l1i_mem_req_data),
+        .mem_res_data  (l1i_mem_res_data)
     );
 
-    memory_bank
-      dmem (
-        .clk   (clk),
-        .rst   (rst),
-        .wen   (dmem_wen),
-        .waddr (dmem_rwaddr),
-        .wdata (dmem_wdata),
-        .raddr (dmem_rwaddr),
-        .rdata (dmem_rdata)
+    cache #(
+        .num_sets        (`L1_NUM_SETS),
+        .words_per_block (`L1_WORDS_PER_BLOCK)
+    ) l1d (
+        .clk           (clk),
+        .rst           (rst),
+
+        .req_rw        (l1d_req_rw),
+        .req_valid     (l1d_req_valid),
+        .res_ready     (l1d_res_ready),
+        .req_addr      (l1d_req_addr),
+        .req_data      (l1d_req_data),
+        .res_data      (l1d_res_data),
+
+        .mem_req_rw    (l1d_mem_req_rw),
+        .mem_req_valid (l1d_mem_req_valid),
+        .mem_res_ready (l1d_mem_res_ready),
+        .mem_req_addr  (l1d_mem_req_addr),
+        .mem_req_data  (l1d_mem_req_data),
+        .mem_res_data  (l1d_mem_res_data)
     );
 
     register_file
@@ -136,7 +175,12 @@ module core_top (
         .d_rf_waddr_d    (d_rf_waddr_d),
         .a_btaken        (a_btaken),
         .a_is_jal        (a_is_jal),
+        .f_wait          (f_wait),
+        .m_wait          (m_wait),
         .hzd_stall_f     (hzd_stall_f),
+        .hzd_stall_d     (hzd_stall_d),
+        .hzd_stall_a     (hzd_stall_a),
+        .hzd_stall_m     (hzd_stall_m),
         .hzd_nop_d       (hzd_nop_d),
         .hzd_nop_f       (hzd_nop_f),
         .hzd_redirect_pc (hzd_redirect_pc)
@@ -146,17 +190,22 @@ module core_top (
 
     f_stage
       f_stage (
-        .clk        (clk),
-        .rst        (rst),
-        .run        (run),
-        .stall      (hzd_stall_f),
-        .nop        (hzd_nop_f),
-        .wen_pc     (hzd_redirect_pc),
-        .waddr_pc   (a_pc_tgt),
-        .imem_rdata (imem_rdata),
-        .f_pc       (pc),
-        .f_ir_pc    (f_ir_pc),
-        .f_ir       (ir)
+        .clk           (clk),
+        .rst           (rst),
+        .run           (run),
+        .stall         (hzd_stall_f),
+        .nop           (hzd_nop_f),
+        .wen_pc        (hzd_redirect_pc),
+        .waddr_pc      (a_pc_tgt),
+        .l1i_req_rw    (l1i_req_rw),
+        .l1i_req_valid (l1i_req_valid),
+        .l1i_res_ready (l1i_res_ready),
+        .l1i_req_addr  (l1i_req_addr),
+        .l1i_req_data  (l1i_req_data),
+        .l1i_res_data  (l1i_res_data),
+        .f_wait        (f_wait),
+        .f_ir_pc       (f_ir_pc),
+        .f_ir          (ir)
     );
 
     d_stage
@@ -164,6 +213,7 @@ module core_top (
         .clk               (clk),
         .rst               (rst),
         .run               (run),
+        .stall             (hzd_stall_d),
 
         .f_ir_pc           (f_ir_pc),
         .f_ir              (ir),
@@ -206,6 +256,7 @@ module core_top (
       a_stage (
         .clk               (clk),
         .rst               (rst),
+        .stall             (hzd_stall_a),
 
         .d_rs1_data        (d_rs1_data),
         .d_rs2_data        (d_rs2_data),
@@ -240,27 +291,31 @@ module core_top (
 
     m_stage
       m_stage (
-        .clk             (clk),
-        .rst             (rst),
-        .run             (run),
+        .clk           (clk),
+        .rst           (rst),
+        .run           (run),
+        .stall         (hzd_stall_m),
 
-        .a_is_store      (a_is_store),
-        .a_aluout        (a_aluout),
-        .a_rs2_data      (a_rs2_data),
-        .a_is_load       (a_is_load),
-        .a_writes_rd     (a_writes_rd),
-        .a_rf_waddr_d    (a_rf_waddr_d),
+        .a_is_store    (a_is_store),
+        .a_aluout      (a_aluout),
+        .a_rs2_data    (a_rs2_data),
+        .a_is_load     (a_is_load),
+        .a_writes_rd   (a_writes_rd),
+        .a_rf_waddr_d  (a_rf_waddr_d),
 
-        .dmem_rdata_port (dmem_rdata),
-        .dmem_wen        (dmem_wen),
-        .dmem_rwaddr     (dmem_rwaddr),
-        .dmem_wdata      (dmem_wdata),
+        .l1d_req_rw    (l1d_req_rw),
+        .l1d_req_valid (l1d_req_valid),
+        .l1d_res_ready (l1d_res_ready),
+        .l1d_req_addr  (l1d_req_addr),
+        .l1d_req_data  (l1d_req_data),
+        .l1d_res_data  (l1d_res_data),
+        .m_wait        (m_wait),
 
-        .m_dmem_rdata    (m_dmem_rdata),
-        .m_is_load       (m_is_load),
-        .m_writes_rd     (m_writes_rd),
-        .m_aluout        (m_aluout),
-        .m_rf_waddr_d    (m_rf_waddr_d)
+        .m_dmem_rdata  (m_dmem_rdata),
+        .m_is_load     (m_is_load),
+        .m_writes_rd   (m_writes_rd),
+        .m_aluout      (m_aluout),
+        .m_rf_waddr_d  (m_rf_waddr_d)
     );
 
     wb_stage

@@ -11,12 +11,12 @@ module memory_bank #(
     input                  clk,
     input                  rst,
 
-    input                  mem_req_rw_i,
-    input                  mem_req_valid_i,
-    input  [addr_size-1:0] mem_req_addr_i,
-    input  [data_size-1:0] mem_req_data_i,
-    output                 mem_res_ready_o,
-    output [data_size-1:0] mem_res_data_o
+    input                  mem_req_rw,
+    input                  mem_req_valid,
+    input  [addr_size-1:0] mem_req_addr,
+    input  [data_size-1:0] mem_req_data,
+    output                 mem_res_ready,
+    output [data_size-1:0] mem_res_data
 );
     typedef enum {
         IDLE,
@@ -25,19 +25,19 @@ module memory_bank #(
     } state_t;
 
     logic                 en_wait_cnt;
-    logic                 mem_res_ready;
-    logic [data_size-1:0] mem_res_data;
+    logic                 res_ready;
+    logic [data_size-1:0] res_data;
 
     integer   wait_cnt;
     state_t   state, next;
     reg [7:0] bank[0:(2**addr_size)-1];
 
-    assign mem_res_ready_o = mem_res_ready;
-    assign mem_res_data_o = mem_res_data;
+    assign mem_res_ready = res_ready;
+    assign mem_res_data = res_data;
 
     always_comb begin : read_path
         for (int b = 0; b < data_size; b += 8)
-            mem_res_data[b+:8] = bank[mem_req_addr_i+addr_size'(b/8)];
+            res_data[b+:8] = bank[mem_req_addr+addr_size'(b/8)];
     end
 
     always_ff @(posedge clk or posedge rst) begin : write_path
@@ -47,13 +47,13 @@ module memory_bank #(
                 bank[i] <= '0;
         end else begin
             if (en_wait_cnt && wait_cnt == 0) begin
-                wait_cnt <= mem_req_rw_i ? wlat - 1 : rlat - 1;
+                wait_cnt <= mem_req_rw ? wlat - 1 : rlat - 1;
             end else if (en_wait_cnt)
                 wait_cnt <= wait_cnt - 1;
 
-            if (mem_res_ready && mem_req_rw_i) begin
+            if (res_ready && mem_req_rw) begin
                 for (int b = 0; b < data_size; b += 8)
-                    bank[mem_req_addr_i+addr_size'(b/8)] <= mem_req_data_i[b+:8];
+                    bank[mem_req_addr+addr_size'(b/8)] <= mem_req_data[b+:8];
             end
         end
     end
@@ -64,8 +64,8 @@ module memory_bank #(
     // FSM
 
     always_comb begin : fsm_control
-        en_wait_cnt   = 0;
-        mem_res_ready = 0;
+        en_wait_cnt = 0;
+        res_ready   = 0;
         case (state)
             IDLE: begin end
             WAIT: begin
@@ -73,7 +73,7 @@ module memory_bank #(
                     en_wait_cnt = 1;
             end
             RESPONSE: begin
-                mem_res_ready = 1;
+                res_ready = 1;
             end
             default: begin end
         endcase
@@ -83,8 +83,8 @@ module memory_bank #(
         next = state;
         case (state)
             IDLE:
-                if (mem_req_valid_i) begin
-                    if ((rlat == 1 && !mem_req_rw_i) || (wlat == 1 && mem_req_rw_i))
+                if (mem_req_valid) begin
+                    if ((rlat == 1 && !mem_req_rw) || (wlat == 1 && mem_req_rw))
                         next = RESPONSE;
                     else
                         next = WAIT;

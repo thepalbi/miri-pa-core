@@ -1,7 +1,6 @@
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge
-
 from common import ready_valid_access
 
 VERILOG_SOURCES = "memory.sv"
@@ -38,10 +37,10 @@ class MemoryTB:
         cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
 
         dut.rst.value = 1
-        dut.mem_req_rw_i.value = 0
-        dut.mem_req_valid_i.value = 0
-        dut.mem_req_addr_i.value = 0
-        dut.mem_req_data_i.value = 0
+        dut.mem_req_rw.value = 0
+        dut.mem_req_valid.value = 0
+        dut.mem_req_addr.value = 0
+        dut.mem_req_data.value = 0
 
         await FallingEdge(dut.clk)
         await FallingEdge(dut.clk)
@@ -51,12 +50,12 @@ class MemoryTB:
         dut = self.dut
         return await ready_valid_access(
             clk=dut.clk,
-            req_valid=dut.mem_req_valid_i,
-            req_rw=dut.mem_req_rw_i,
-            req_addr=dut.mem_req_addr_i,
-            req_data=dut.mem_req_data_i,
-            res_ready=dut.mem_res_ready_o,
-            res_data=dut.mem_res_data_o,
+            req_valid=dut.mem_req_valid,
+            req_rw=dut.mem_req_rw,
+            req_addr=dut.mem_req_addr,
+            req_data=dut.mem_req_data,
+            res_ready=dut.mem_res_ready,
+            res_data=dut.mem_res_data,
             rw=rw,
             addr=addr,
             data=data,
@@ -74,12 +73,9 @@ class MemoryTB:
         data, cycles = await self.access(0, addr, timeout_cycles=timeout_cycles)
         if expected is not None:
             assert data == expected, (
-                f"read addr=0x{addr:03x}: expected 0x{expected:08x}, "
-                f"got 0x{data:08x}"
+                f"read addr=0x{addr:03x}: expected 0x{expected:08x}, got 0x{data:08x}"
             )
-        self.dut._log.info(
-            "read addr=0x%03x -> 0x%08x (%d cycles)", addr, data, cycles
-        )
+        self.dut._log.info("read addr=0x%03x -> 0x%08x (%d cycles)", addr, data, cycles)
         return data, cycles
 
 

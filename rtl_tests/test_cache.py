@@ -2,6 +2,8 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, RisingEdge, Timer
 
+from common import ready_valid_access
+
 VERILOG_SOURCES = "cache.sv"
 TOPMODEL = "cache"
 
@@ -189,29 +191,24 @@ class CacheTB:
     async def access(self, rw, addr, data=0, timeout_cycles=40):
         """Issue one CPU access and return (res_data, response_cycles)."""
         dut = self.dut
-
-        await RisingEdge(dut.clk)
-        dut.req_rw.value = rw
-        dut.req_addr.value = addr
-        dut.req_data.value = data
-        dut.req_valid.value = 1
-
-        # Let the cache accept req_valid on the next rising edge.
-        await RisingEdge(dut.clk)
-
         try:
-            for cycles in range(1, timeout_cycles):
-                if int(dut.res_ready.value):
-                    return int(dut.res_data.value), cycles
-                await RisingEdge(dut.clk)
-
-            raise AssertionError(
-                f"timeout waiting for res_ready on "
-                f"{'write' if rw else 'read'} addr=0x{addr:03x}; "
-                f"memory requests seen: {self.memory.requests}"
+            return await ready_valid_access(
+                clk=dut.clk,
+                req_valid=dut.req_valid,
+                req_rw=dut.req_rw,
+                req_addr=dut.req_addr,
+                req_data=dut.req_data,
+                res_ready=dut.res_ready,
+                res_data=dut.res_data,
+                rw=rw,
+                addr=addr,
+                data=data,
+                timeout_cycles=timeout_cycles,
             )
-        finally:
-            dut.req_valid.value = 0
+        except AssertionError as exc:
+            raise AssertionError(
+                f"{exc}; memory requests seen: {self.memory.requests}"
+            ) from exc
 
     def check_memory_requests(self, new_requests, expected):
         """Check a sequence of (rw, addr, [data]) memory transactions."""

@@ -24,16 +24,19 @@ module memory_bank #(
         RESPONSE
     } state_t;
 
-    logic                 en_wait_cnt;
     logic                 res_ready;
     logic [data_size-1:0] res_data;
+    logic                 wait_finished;
 
     integer   wait_cnt;
+    integer   wait_cnt_next;
     state_t   state, next;
     reg [7:0] bank[0:(2**addr_size)-1];
 
     assign mem_res_ready = res_ready;
     assign mem_res_data = res_data;
+    assign wait_finished =
+        wait_cnt == ((mem_req_rw ? wlat : rlat) - 1);  // -1 to account for 1 cycle delay
 
     always_comb begin : read_path
         for (int b = 0; b < data_size; b += 8)
@@ -46,10 +49,7 @@ module memory_bank #(
             for (int i = 0; i < (1 << addr_size); i++)
                 bank[i] <= '0;
         end else begin
-            if (en_wait_cnt && wait_cnt == 0) begin
-                wait_cnt <= mem_req_rw ? wlat - 1 : rlat - 1;
-            end else if (en_wait_cnt)
-                wait_cnt <= wait_cnt - 1;
+            wait_cnt <= wait_cnt_next;
 
             if (res_ready && mem_req_rw) begin
                 for (int b = 0; b < data_size; b += 8)
@@ -64,13 +64,14 @@ module memory_bank #(
     // FSM
 
     always_comb begin : fsm_control
-        en_wait_cnt = 0;
-        res_ready   = 0;
+        res_ready     = 0;
+        wait_cnt_next = wait_cnt;
         case (state)
-            IDLE: begin end
+            IDLE: begin
+                wait_cnt_next = 1;
+            end
             WAIT: begin
-                if (wait_cnt > 0)
-                    en_wait_cnt = 1;
+                wait_cnt_next = wait_cnt + 1;
             end
             RESPONSE: begin
                 res_ready = 1;
@@ -90,7 +91,7 @@ module memory_bank #(
                         next = WAIT;
                 end
             WAIT:
-                if (wait_cnt == 0)
+                if (wait_finished)
                     next = RESPONSE;
             RESPONSE:
                 next = IDLE;

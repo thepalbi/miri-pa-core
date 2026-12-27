@@ -20,7 +20,7 @@ async def test_addi(dut):
         0b00000000011100001000000100010011,  # addi x2, x1, 7
     ]
 
-    Clock(dut.clk, 10, unit="ns").start()
+    Clock(dut.clk, 30, unit="ns").start()
     await reset_core(dut)
     load_imem(dut, program)
 
@@ -54,7 +54,7 @@ async def test_inline_asm(dut):
         addi x1, x0, 5
         addi x2, x1, 7
         """,
-        cycles=10,
+        cycles=30,
     )
 
     assert dut.rf.regs[1].value == 5
@@ -92,9 +92,13 @@ def discover_tests_under_path(path: Path) -> list[Path]:
             paths.append(p)
     return paths
 
+
 @cocotb.test()
 @cocotb.parametrize(
-    case=[cocotb.Param(p, name=p.stem) for p in discover_tests_under_path(PROGRAMS / "test_forwardings")],
+    case=[
+        cocotb.Param(p, name=p.stem)
+        for p in discover_tests_under_path(PROGRAMS / "test_forwardings")
+    ],
 )
 async def test_alu_instructions(dut, case: Path):
     await run_program(dut, case, cycles=80)

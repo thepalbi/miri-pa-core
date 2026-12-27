@@ -35,18 +35,25 @@ module memory_bank #(
     assign mem_res_ready_o = mem_res_ready;
     assign mem_res_data_o = mem_res_data;
 
+    always_comb begin : read_path
+        for (int b = 0; b < data_size; b += 8)
+            mem_res_data[b+:8] = bank[mem_req_addr_i+addr_size'(b/8)];
+    end
+
     always_ff @(posedge clk or posedge rst) begin : write_path
         if (rst) begin
             wait_cnt <= 0;
             for (int i = 0; i < (1 << addr_size); i++)
                 bank[i] <= '0;
         end else begin
-            if (en_wait_cnt)
+            if (en_wait_cnt && wait_cnt == 0) begin
+                wait_cnt <= mem_req_rw_i ? wlat - 1 : rlat - 1;
+            end else if (en_wait_cnt)
                 wait_cnt <= wait_cnt - 1;
 
             if (mem_res_ready && mem_req_rw_i) begin
                 for (int b = 0; b < data_size; b += 8)
-                    bank[mem_req_addr_i+(b/8)] <= mem_req_data_i[b+:8];
+                    bank[mem_req_addr_i+addr_size'(b/8)] <= mem_req_data_i[b+:8];
             end
         end
     end

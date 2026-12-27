@@ -58,12 +58,9 @@ module memory_bank #(
         end
     end
 
-
-    // always_comb rdata = {bank[raddr+3], bank[raddr+2], bank[raddr+1], bank[raddr]};
-
     // FSM
 
-    always_comb begin : fsm_control
+    always_comb begin : fsm_state_ctrl
         res_ready     = 0;
         wait_cnt_next = wait_cnt;
         case (state)

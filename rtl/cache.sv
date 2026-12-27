@@ -47,17 +47,19 @@ module cache #(
         logic [tag_size-1:0] tag;
     } meta_t;
 
-    initial begin : debug_req_addr_format
-        $display("req_addr format: [   tag   |   idx   |   wrd   |   byt   |wib]");
-        $display(
-            "req_addr format: [31 %d|%d %d|%d %d|1 0]",
-            index_bits,
-            index_bits - 1,
-            wbp_bits,
-            wbp_bits - 1,
-            2
-        );
-    end
+    `ifdef DEBUG_CACHE
+        initial begin : debug_req_addr_format
+            $display("req_addr format: [   tag   |   idx   |   wrd   |   byt   |wib]");
+            $display(
+                "req_addr format: [31 %d|%d %d|%d %d|1 0]",
+                index_bits,
+                index_bits - 1,
+                wbp_bits,
+                wbp_bits - 1,
+                2
+            );
+        end
+    `endif
 
     // State
 
@@ -175,7 +177,7 @@ module cache #(
     end
 
     // FSM
-    always_comb begin : fsm_next_state_pick
+    always_comb begin : fsm_pick_next_state
         next = state;
         case (state)
             IDLE:       if (req_valid)
@@ -224,9 +226,11 @@ module cache #(
         endcase
     end
 
-    always_ff @(posedge clk or posedge rst) begin : fsm_next_state_write
+    always_ff @(posedge clk or posedge rst) begin : fsm_update_state
         if (rst) begin
-            $display("[fsm_next_state_write] [clk %d] rst, next_state = IDLE", clk_ctr);
+            `ifdef DEBUG_CACHE
+                $display("[fsm_next_state_write] [clk %d] rst, next_state = IDLE", clk_ctr);
+            `endif
             state <= IDLE;
         end else begin
             `ifdef DEBUG_CACHE

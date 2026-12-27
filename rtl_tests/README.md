@@ -58,8 +58,13 @@ uv run make MODULE=test_memory WAVES=1 COCOTB_TEST_FILTER=test_write_then_read
 | Flag | Description | Default |
 |---|---|---|
 | `WAVES=1` | Enable waveform trace (`--trace --trace-fst --trace-structs`) and apply macOS-specific compiler flags for lz4 | not set |
+| `DEBUG_CACHE=1` | Define `DEBUG_CACHE` for the Verilator build, enabling cache debug prints | not set |
 | `COCOTB_TEST_FILTER=<pattern>` | Regex to select which tests to run (any match runs) | all tests |
 | `SIM=verilator` | Simulation backend (cocotb supports ghdl, icarus, verilator) | verilator |
+
+### Passing extra Verilator flags
+
+Cocotb's Verilator makefile forwards `COMPILE_ARGS` (compile phase) and `EXTRA_ARGS` (compile and run phases) to Verilator. For example, `COMPILE_ARGS += -DDEBUG_CACHE` or `COMPILE_ARGS += -GADDR_WIDTH=16` can be added in `rtl_tests/Makefile`. Prefer adding project-specific switches like `DEBUG_CACHE=1` there rather than overriding `COMPILE_ARGS` on the command line, since cocotb appends required flags with `COMPILE_ARGS += ...`.
 
 
 ## Adding a test module

@@ -71,6 +71,7 @@ module core_top (
     logic [`DATA_WORD_SIZE-1:0] d_rs2_data;
     logic                       d_aluin_b_is_imm;
     logic [`DATA_WORD_SIZE-1:0] d_imm;
+    logic [`DATA_ADDR_SIZE-1:0] d_pc;
     logic [`DATA_ADDR_SIZE-1:0] d_pc_tgt;
     logic [6:0]                 d_opcode;
     logic [2:0]                 d_funct3;
@@ -102,6 +103,7 @@ module core_top (
     logic                       a_is_load;
     logic                       a_writes_rd;
     logic [4:0]                 a_rf_waddr_d;
+    logic [`DATA_ADDR_SIZE-1:0] a_pc;
     logic                       a_btaken;
     logic [`DATA_ADDR_SIZE-1:0] a_pc_tgt;
     logic                       a_is_jal;
@@ -112,6 +114,8 @@ module core_top (
     logic                       m_writes_rd;
     logic [`DATA_WORD_SIZE-1:0] m_aluout;
     logic [4:0]                 m_rf_waddr_d;
+    logic [`DATA_ADDR_SIZE-1:0] m_pc;
+    logic [`DATA_ADDR_SIZE-1:0] wb_pc;
 
     // ## modules
     // ### common
@@ -285,6 +289,7 @@ module core_top (
         .d_rs2_data        (d_rs2_data),
         .d_aluin_b_is_imm  (d_aluin_b_is_imm),
         .d_imm             (d_imm),
+        .d_pc              (d_pc),
         .d_pc_tgt          (d_pc_tgt),
         .d_opcode          (d_opcode),
         .d_funct3          (d_funct3),
@@ -322,6 +327,7 @@ module core_top (
         .d_fwd_rfwdata_rs1 (d_fwd_rfwdata_rs1),
         .d_fwd_rfwdata_rs2 (d_fwd_rfwdata_rs2),
         .rf_wdata          (rf_wdata),
+        .d_pc              (d_pc),
         .d_pc_tgt          (d_pc_tgt),
 
         .a_aluout          (a_aluout),
@@ -330,6 +336,7 @@ module core_top (
         .a_is_load         (a_is_load),
         .a_writes_rd       (a_writes_rd),
         .a_rf_waddr_d      (a_rf_waddr_d),
+        .a_pc              (a_pc),
 
         .a_btaken          (a_btaken),
         .a_pc_tgt          (a_pc_tgt),
@@ -349,6 +356,7 @@ module core_top (
         .a_is_load     (a_is_load),
         .a_writes_rd   (a_writes_rd),
         .a_rf_waddr_d  (a_rf_waddr_d),
+        .a_pc          (a_pc),
 
         .l1d_req_rw    (l1d_req_rw),
         .l1d_req_valid (l1d_req_valid),
@@ -362,7 +370,8 @@ module core_top (
         .m_is_load     (m_is_load),
         .m_writes_rd   (m_writes_rd),
         .m_aluout      (m_aluout),
-        .m_rf_waddr_d  (m_rf_waddr_d)
+        .m_rf_waddr_d  (m_rf_waddr_d),
+        .m_pc          (m_pc)
     );
 
     wb_stage
@@ -376,10 +385,12 @@ module core_top (
         .m_rf_waddr_d (m_rf_waddr_d),
         .m_aluout     (m_aluout),
         .m_dmem_rdata (m_dmem_rdata),
+        .m_pc         (m_pc),
 
         .rf_wen       (rf_wen),
         .rf_waddr     (rf_waddr),
-        .rf_wdata     (rf_wdata)
+        .rf_wdata     (rf_wdata),
+        .wb_pc        (wb_pc)
     );
 
 endmodule

@@ -31,6 +31,7 @@ module d_stage (
     output reg [`DATA_WORD_SIZE-1:0]   d_rs2_data,
     output reg                         d_aluin_b_is_imm,
     output reg [`DATA_WORD_SIZE-1:0]   d_imm,
+    output reg [`DATA_ADDR_SIZE-1:0]   d_pc,
     output reg [`DATA_ADDR_SIZE-1:0]   d_pc_tgt,
 
     output reg [6:0]                   d_opcode,
@@ -147,6 +148,7 @@ module d_stage (
             d_rs2_data        <= 0;
             d_aluin_b_is_imm  <= 0;
             d_imm             <= 0;
+            d_pc              <= 0;
             d_pc_tgt          <= 0;
             d_opcode          <= 0;
             d_funct3          <= 0;
@@ -165,6 +167,7 @@ module d_stage (
             d_rs2_data        <= d_rs2_data;
             d_aluin_b_is_imm  <= d_aluin_b_is_imm;
             d_imm             <= d_imm;
+            d_pc              <= d_pc;
             d_pc_tgt          <= d_pc_tgt;
             d_opcode          <= d_opcode;
             d_funct3          <= d_funct3;
@@ -183,6 +186,7 @@ module d_stage (
             d_rs2_data        <= rs2_data;
             d_aluin_b_is_imm  <= aluin_b_is_imm;
             d_imm             <= imm;
+            d_pc              <= hzd_nop_d ? '0 : f_ir_pc;
             d_pc_tgt          <= pc_tgt;
             d_opcode          <= opcode;
             d_funct3          <= funct3;

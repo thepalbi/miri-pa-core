@@ -24,6 +24,7 @@ module a_stage (
     input  logic                       d_fwd_rfwdata_rs1,
     input  logic                       d_fwd_rfwdata_rs2,
     input  logic [`DATA_WORD_SIZE-1:0] rf_wdata,
+    input  logic [`DATA_ADDR_SIZE-1:0] d_pc,
     input  logic [`DATA_ADDR_SIZE-1:0] d_pc_tgt,
 
     output reg [`DATA_WORD_SIZE-1:0]   a_aluout,
@@ -32,6 +33,7 @@ module a_stage (
     output reg                         a_is_load,
     output reg                         a_writes_rd,
     output reg [4:0]                   a_rf_waddr_d,
+    output reg [`DATA_ADDR_SIZE-1:0]   a_pc,
 
     // branch/jal result
     output logic                       a_btaken,
@@ -87,6 +89,7 @@ module a_stage (
             a_is_load    <= 0;
             a_writes_rd  <= 0;
             a_rf_waddr_d <= 0;
+            a_pc         <= 0;
         end else if (stall) begin
             a_aluout     <= a_aluout;
             a_rs2_data   <= a_rs2_data;
@@ -94,6 +97,7 @@ module a_stage (
             a_is_load    <= a_is_load;
             a_writes_rd  <= a_writes_rd;
             a_rf_waddr_d <= a_rf_waddr_d;
+            a_pc         <= a_pc;
         end else begin
             a_aluout     <= aluout;
             a_rs2_data   <= rs2_data;
@@ -101,6 +105,7 @@ module a_stage (
             a_is_load    <= is_load;
             a_writes_rd  <= writes_rd;
             a_rf_waddr_d <= rf_waddr_d;
+            a_pc         <= d_pc;
         end
 
     end

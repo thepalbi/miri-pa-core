@@ -48,15 +48,14 @@ module cache #(
 
     `ifdef DEBUG_CACHE
         initial begin : debug_req_addr_format
-            $display("req_addr format: [   tag   |   idx   |   wrd   |   byt   |wib]");
             $display(
-                "req_addr format: [31 %d|%d %d|%d %d|1 0]",
-                index_bits,
-                index_bits - 1,
-                wbp_bits,
-                wbp_bits - 1,
-                2
+                "TAG BITS: [%d %d]",
+                `DATA_ADDR_SIZE,
+                index_bits
             );
+            $display("IDX BITS: [%d %d]", index_bits - 1, wbp_bits);
+            $display("WIB BITS: [%d %d]", wbp_bits - 1, 2);
+            $display("BYT BITS: [1 0]");
         end
     `endif
 

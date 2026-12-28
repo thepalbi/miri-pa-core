@@ -28,7 +28,6 @@ module cache #(
 
     typedef enum {
         IDLE,
-        COMPARE_TAG,
         WRITE_BACK,
         ALLOCATE
     } state_t;
@@ -91,7 +90,7 @@ module cache #(
     logic [words_per_block-1:0][`DATA_WORD_SIZE-1:0] picked_block;
     logic [`DATA_WORD_SIZE-1:0]                      picked_word;
     logic                                            alloc_wen;
-    logic                                            ready_en;
+    logic                                            comparing_tags;  // comparing_tags signals that the cache is not interacting with memory, hence in-cache lookups are correct
     logic                                            mem_req_addr_writeback;
     logic                                            curr_lru;
     logic [(`DATA_WORD_SIZE*words_per_block)-1:0]    curr_lru_data;
@@ -112,7 +111,7 @@ module cache #(
     assign block_meta_way2 = meta[req_index][1];
     assign block_meta_lru = meta[req_index][curr_lru];
 
-    assign res_ready = ready_en && hit;
+    assign res_ready = comparing_tags && req_valid && hit;
     assign res_data = picked_word;
 
     assign mem_req_rw = fsm_mem_req_rw;
@@ -155,7 +154,7 @@ module cache #(
                 clk_ctr <= clk_ctr + 1;
             `endif
             // To pick the "hitted" way, if !hit_way1, 0 will be written which means way 1. If not, way 2.
-            if (hit) begin
+            if (comparing_tags && req_valid && hit) begin
                 lru[req_index] <= lru_after_hit;
                 if (req_rw) begin
                     data[req_index][hit_way2][req_word] <= req_data;
@@ -180,38 +179,33 @@ module cache #(
     always_comb begin : fsm_pick_next_state
         next = state;
         case (state)
-            IDLE:       if (req_valid)
-                next = COMPARE_TAG;
-            COMPARE_TAG: begin
-                if (hit)
-                    next = IDLE;
-                else if (!hit && block_meta_lru.valid && block_meta_lru.dirty)
+            IDLE: begin
+                if (req_valid && !hit && block_meta_lru.valid && block_meta_lru.dirty)
                     next = WRITE_BACK;
-                else  // miss and either not valid block or clean
+                else if (req_valid && !hit)  // miss and either not valid block or clean
                     next = ALLOCATE;
             end
             WRITE_BACK: if (mem_res_ready)
                 next = ALLOCATE;
             ALLOCATE: begin
                 if (mem_res_ready)
-                    next = COMPARE_TAG;
+                    next = IDLE;
             end
             default: begin end
         endcase
     end
 
     always_comb begin : fsm_state_ctrl
-        alloc_wen = 0;
-        ready_en  = 0;
+        alloc_wen      = 0;
+        comparing_tags = 0;
 
         fsm_mem_req_rw         = 0;
         fsm_mem_req_valid      = 0;
         mem_req_addr_writeback = 0;
 
         case (state)
-            IDLE: begin end
-            COMPARE_TAG: begin
-                ready_en = 1;
+            IDLE: begin
+                comparing_tags = 1;
             end
             WRITE_BACK: begin
                 fsm_mem_req_rw         = 1;

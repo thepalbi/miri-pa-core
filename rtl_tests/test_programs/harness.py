@@ -94,16 +94,12 @@ async def run_program(
         program = source
 
     dut.run.value = 0
-    dut.imem_w_en.value = 0
-    dut.imem_waddr.value = 0
-    dut.imem_wdata.value = 0
 
     Clock(dut.clk, clock_period_ns, unit="ns").start()
 
-    load_imem(dut, program)
-
     await reset_core(dut)
 
+    load_imem(dut, program)
     load_dmem(dut, preconditions)
 
     await RisingEdge(dut.clk)

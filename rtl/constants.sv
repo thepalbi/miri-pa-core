@@ -1,9 +1,11 @@
-`define DEBUG_CACHE 1
-
 `define DATA_WORD_SIZE 32
 `define DATA_ADDR_SIZE 12
 
 `define REG_ADDR_SIZE 5
+
+// L1 caches size
+`define L1_NUM_SETS        2
+`define L1_WORDS_PER_BLOCK 4
 
 // RV32I opcodes
 `define OPCODE_OP_IMM 7'b0010011

@@ -11,7 +11,13 @@ module hzd_checker (
     input  logic       a_btaken,
     input  logic       a_is_jal,
 
+    input  logic       f_wait,
+    input  logic       m_wait,
+
     output logic       hzd_stall_f,
+    output logic       hzd_stall_d,
+    output logic       hzd_stall_a,
+    output logic       hzd_stall_m,
     output logic       hzd_nop_d,
     output logic       hzd_nop_f,
     output logic       hzd_redirect_pc
@@ -27,9 +33,12 @@ module hzd_checker (
     assign do_jump = a_btaken | a_is_jal;
 
     // Output hazard signals
-    assign hzd_stall_f = load_use;
+    assign hzd_stall_f = load_use | m_wait;
+    assign hzd_stall_d = m_wait;
+    assign hzd_stall_a = m_wait;
+    assign hzd_stall_m = m_wait;
     assign hzd_nop_d = load_use | do_jump;
-    assign hzd_nop_f = do_jump;
+    assign hzd_nop_f = do_jump | f_wait;
     assign hzd_redirect_pc = do_jump;
 
 endmodule

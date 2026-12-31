@@ -168,4 +168,4 @@ def _read_memory(dut, target: str, index: int) -> int:
     if target == "rf":
         return int(dut.rf.regs[index].value)
     # byte-addressable, little-endian
-    return sum(int(dut.dmem.bank[index + b].value) << (8 * b) for b in range(4))
+    return sum(int(dut.mem.bank[index + b].value) << (8 * b) for b in range(4))

@@ -2,6 +2,8 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, RisingEdge, Timer
 
+from common import ready_valid_access
+
 VERILOG_SOURCES = "cache.sv"
 TOPMODEL = "cache"
 
@@ -19,7 +21,7 @@ BLOCK_BYTES = WORDS_PER_BLOCK * BYTES_PER_WORD
 WORDS = [0x11111111, 0x22222222, 0x33333333, 0x44444444]
 B_WORDS = [0x55555555, 0x66666666, 0x77777777, 0x88888888]
 C_WORDS = [0x99999999, 0xAAAAAAAA, 0xBBBBBBBB, 0xCCCCCCCC]
-HIT_CYCLES = 2  # request accepted on one edge, response sampled on the next
+HIT_CYCLES = 1  # single-cycle hit: response combinational in request cycle
 
 
 def pack_block(words):
@@ -189,29 +191,24 @@ class CacheTB:
     async def access(self, rw, addr, data=0, timeout_cycles=40):
         """Issue one CPU access and return (res_data, response_cycles)."""
         dut = self.dut
-
-        await RisingEdge(dut.clk)
-        dut.req_rw.value = rw
-        dut.req_addr.value = addr
-        dut.req_data.value = data
-        dut.req_valid.value = 1
-
-        # Let the cache accept req_valid on the next rising edge.
-        await RisingEdge(dut.clk)
-
         try:
-            for cycles in range(1, timeout_cycles):
-                if int(dut.res_ready.value):
-                    return int(dut.res_data.value), cycles
-                await RisingEdge(dut.clk)
-
-            raise AssertionError(
-                f"timeout waiting for res_ready on "
-                f"{'write' if rw else 'read'} addr=0x{addr:03x}; "
-                f"memory requests seen: {self.memory.requests}"
+            return await ready_valid_access(
+                clk=dut.clk,
+                req_valid=dut.req_valid,
+                req_rw=dut.req_rw,
+                req_addr=dut.req_addr,
+                req_data=dut.req_data,
+                res_ready=dut.res_ready,
+                res_data=dut.res_data,
+                rw=rw,
+                addr=addr,
+                data=data,
+                timeout_cycles=timeout_cycles,
             )
-        finally:
-            dut.req_valid.value = 0
+        except AssertionError as exc:
+            raise AssertionError(
+                f"{exc}; memory requests seen: {self.memory.requests}"
+            ) from exc
 
     def check_memory_requests(self, new_requests, expected):
         """Check a sequence of (rw, addr, [data]) memory transactions."""
@@ -341,6 +338,67 @@ async def test_miss_then_hit_in_block(dut):
 
     # Read hit: another word in the same block, no memory traffic.
     await tb.read(BLOCK_BASE + BYTES_PER_WORD * 2, expect_hit=True, expected_data=WORDS[2])
+
+
+@cocotb.test()
+async def test_miss_then_back_to_back_hits_in_block(dut):
+    tb = CacheTB(dut, initial_memory={BLOCK_BASE: BLOCK_DATA})
+    await tb.start()
+
+    addresses = [BLOCK_BASE + BYTES_PER_WORD * i for i in range(WORDS_PER_BLOCK)]
+    before = len(tb.memory.requests)
+
+    # Present the first request, then issue the next request on the cycle
+    # immediately after each response handshake: req_valid stays high and the
+    # address changes with no idle/bubble cycle between accesses.
+    await FallingEdge(dut.clk)
+    dut.req_valid.value = 1
+    dut.req_rw.value = 0
+    dut.req_data.value = 0
+    dut.req_addr.value = addresses[0]
+
+    received_data = []
+    response_cycles = []
+    req_idx = 0
+    cycle = 0
+
+    while req_idx < len(addresses):
+        await RisingEdge(dut.clk)
+        cycle += 1
+
+        if int(dut.res_ready.value):
+            received_data.append(int(dut.res_data.value))
+            response_cycles.append(cycle)
+            req_idx += 1
+
+            if req_idx < len(addresses):
+                # Next request must be visible for the very next rising edge.
+                await FallingEdge(dut.clk)
+                dut.req_addr.value = addresses[req_idx]
+
+        assert cycle < 100, (
+            f"timeout waiting for response at addr=0x{addresses[req_idx]:03x}; "
+            f"got {len(received_data)} responses, response cycles={response_cycles}"
+        )
+
+    await FallingEdge(dut.clk)
+    dut.req_valid.value = 0
+
+    new_requests = tb.memory.requests[before:]
+    tb.check_memory_requests(new_requests, [(0, block_address(BLOCK_BASE), None)])
+
+    assert received_data == WORDS, (
+        f"unexpected data for miss-then-hit sequence: "
+        f"expected {[hex(w) for w in WORDS]}, "
+        f"got {[hex(w) for w in received_data]}"
+    )
+
+    gaps = [b - a for a, b in zip(response_cycles, response_cycles[1:])]
+    assert all(gap == 1 for gap in gaps), (
+        f"expected miss response followed by three back-to-back single-cycle "
+        f"hit responses (gaps all 1), got response cycles={response_cycles}, "
+        f"gaps={gaps}"
+    )
 
 
 @cocotb.test()

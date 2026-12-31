@@ -28,7 +28,6 @@ module cache #(
 
     typedef enum {
         IDLE,
-        COMPARE_TAG,
         WRITE_BACK,
         ALLOCATE
     } state_t;
@@ -47,17 +46,18 @@ module cache #(
         logic [tag_size-1:0] tag;
     } meta_t;
 
-    initial begin : debug_req_addr_format
-        $display("req_addr format: [   tag   |   idx   |   wrd   |   byt   |wib]");
-        $display(
-            "req_addr format: [31 %d|%d %d|%d %d|1 0]",
-            index_bits,
-            index_bits - 1,
-            wbp_bits,
-            wbp_bits - 1,
-            2
-        );
-    end
+    `ifdef DEBUG_CACHE
+        initial begin : debug_req_addr_format
+            $display(
+                "TAG BITS: [%d %d]",
+                `DATA_ADDR_SIZE,
+                index_bits
+            );
+            $display("IDX BITS: [%d %d]", index_bits - 1, wbp_bits);
+            $display("WIB BITS: [%d %d]", wbp_bits - 1, 2);
+            $display("BYT BITS: [1 0]");
+        end
+    `endif
 
     // State
 
@@ -89,7 +89,7 @@ module cache #(
     logic [words_per_block-1:0][`DATA_WORD_SIZE-1:0] picked_block;
     logic [`DATA_WORD_SIZE-1:0]                      picked_word;
     logic                                            alloc_wen;
-    logic                                            ready_en;
+    logic                                            comparing_tags;  // comparing_tags signals that the cache is not interacting with memory, hence in-cache lookups are correct
     logic                                            mem_req_addr_writeback;
     logic                                            curr_lru;
     logic [(`DATA_WORD_SIZE*words_per_block)-1:0]    curr_lru_data;
@@ -110,7 +110,7 @@ module cache #(
     assign block_meta_way2 = meta[req_index][1];
     assign block_meta_lru = meta[req_index][curr_lru];
 
-    assign res_ready = ready_en && hit;
+    assign res_ready = comparing_tags && req_valid && hit;
     assign res_data = picked_word;
 
     assign mem_req_rw = fsm_mem_req_rw;
@@ -153,7 +153,7 @@ module cache #(
                 clk_ctr <= clk_ctr + 1;
             `endif
             // To pick the "hitted" way, if !hit_way1, 0 will be written which means way 1. If not, way 2.
-            if (hit) begin
+            if (comparing_tags && req_valid && hit) begin
                 lru[req_index] <= lru_after_hit;
                 if (req_rw) begin
                     data[req_index][hit_way2][req_word] <= req_data;
@@ -175,43 +175,37 @@ module cache #(
     end
 
     // FSM
-    always_comb begin : fsm_next_state_pick
+    always_comb begin : fsm_pick_next_state
         next = state;
         case (state)
-            IDLE:       if (req_valid)
-                next = COMPARE_TAG;
-            COMPARE_TAG: begin
-                if (hit)
-                    next = IDLE;
-                else if (!hit && block_meta_lru.valid && block_meta_lru.dirty)
+            IDLE: begin
+                if (req_valid && !hit && block_meta_lru.valid && block_meta_lru.dirty)
                     next = WRITE_BACK;
-                else  // miss and either not valid block or clean
+                else if (req_valid && !hit)  // miss and either not valid block or clean
                     next = ALLOCATE;
             end
             WRITE_BACK: if (mem_res_ready)
                 next = ALLOCATE;
             ALLOCATE: begin
                 if (mem_res_ready)
-                    next = COMPARE_TAG;
+                    next = IDLE;
             end
-            default:    next = IDLE;  // TODO: What's the correct way to handle defaults
+            default: begin end
         endcase
     end
 
     always_comb begin : fsm_state_ctrl
-        alloc_wen = 0;
-        ready_en  = 0;
+        alloc_wen      = 0;
+        comparing_tags = 0;
 
         fsm_mem_req_rw         = 0;
         fsm_mem_req_valid      = 0;
         mem_req_addr_writeback = 0;
 
         case (state)
-            IDLE: begin end
-            COMPARE_TAG: begin
-                ready_en = 1;
+            IDLE: begin
+                comparing_tags = 1;
             end
-            default: begin end
             WRITE_BACK: begin
                 fsm_mem_req_rw         = 1;
                 fsm_mem_req_valid      = 1;
@@ -221,12 +215,15 @@ module cache #(
                 fsm_mem_req_valid = 1;
                 alloc_wen         = 1;
             end
+            default: begin end
         endcase
     end
 
-    always_ff @(posedge clk or posedge rst) begin : fsm_next_state_write
+    always_ff @(posedge clk or posedge rst) begin : fsm_update_state
         if (rst) begin
-            $display("[fsm_next_state_write] [clk %d] rst, next_state = IDLE", clk_ctr);
+            `ifdef DEBUG_CACHE
+                $display("[fsm_next_state_write] [clk %d] rst, next_state = IDLE", clk_ctr);
+            `endif
             state <= IDLE;
         end else begin
             `ifdef DEBUG_CACHE

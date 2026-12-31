@@ -27,7 +27,7 @@ Use `COCOTB_TEST_FILTER` to select specific tests. It accepts a regex pattern:
 
 ```bash
 # Run exactly one test
-uv run make COCOTB_TEST_FILTER=test_sync_read_write
+uv run make COCOTB_TEST_FILTER=test_write_then_read
 
 # Run any test matching "read" in its name
 uv run make COCOTB_TEST_FILTER=read
@@ -36,7 +36,7 @@ uv run make COCOTB_TEST_FILTER=read
 You can combine it with `WAVES=1` for waveform output on a specific test:
 
 ```bash
-uv run make MODULE=test_memory_bank WAVES=1 COCOTB_TEST_FILTER=test_sync_read_write
+uv run make MODULE=test_memory WAVES=1 COCOTB_TEST_FILTER=test_write_then_read
 ```
 
 ## Directory Structure
@@ -46,8 +46,9 @@ uv run make MODULE=test_memory_bank WAVES=1 COCOTB_TEST_FILTER=test_sync_read_wr
 | `Makefile` | Build and test orchestration (includes cocotb's Makefile.sim); runs all modules when `MODULE` is not set |
 | `run_tests.sh` | Runs every `test_*.py` module, one `make MODULE=...` each |
 | `discover_tests.py` | Reads `VERILOG_SOURCES` and `TOPMODEL` from a test module, for the Makefile |
+| `common.py` | Shared cocotb helpers, including the ready/valid client used by cache and memory tests |
 | `test_alu.py` | Python test module with cocotb test cases for `alu` |
-| `test_memory_bank.py` | Python test module with cocotb test cases for `memory_bank` |
+| `test_memory.py` | Python test module with cocotb test cases for `memory_bank` |
 | `test_register_file.py` | Python test module with cocotb test cases for `register_file` |
 | `sim_build/` | Generated simulation artifacts, one directory per module (`<module>_waves` when built with `WAVES=1`) |
 | `results.xml` | JUnit-style test results (generated after each run) |
@@ -57,8 +58,13 @@ uv run make MODULE=test_memory_bank WAVES=1 COCOTB_TEST_FILTER=test_sync_read_wr
 | Flag | Description | Default |
 |---|---|---|
 | `WAVES=1` | Enable waveform trace (`--trace --trace-fst --trace-structs`) and apply macOS-specific compiler flags for lz4 | not set |
+| `DEBUG_CACHE=1` | Define `DEBUG_CACHE` for the Verilator build, enabling cache debug prints | not set |
 | `COCOTB_TEST_FILTER=<pattern>` | Regex to select which tests to run (any match runs) | all tests |
 | `SIM=verilator` | Simulation backend (cocotb supports ghdl, icarus, verilator) | verilator |
+
+### Passing extra Verilator flags
+
+Cocotb's Verilator makefile forwards `COMPILE_ARGS` (compile phase) and `EXTRA_ARGS` (compile and run phases) to Verilator. For example, `COMPILE_ARGS += -DDEBUG_CACHE` or `COMPILE_ARGS += -GADDR_WIDTH=16` can be added in `rtl_tests/Makefile`. Prefer adding project-specific switches like `DEBUG_CACHE=1` there rather than overriding `COMPILE_ARGS` on the command line, since cocotb appends required flags with `COMPILE_ARGS += ...`.
 
 
 ## Adding a test module

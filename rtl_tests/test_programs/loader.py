@@ -57,24 +57,17 @@ async def reset_core(dut):
 
 
 def load_imem(dut, program: list[int]):
-    """Load the program into IMEM by writing the memory bank directly.
+    """Load the program into the shared memory bank directly.
 
-    Like ``load_dmem``, this bypasses the write port so the loader does not
-    show up as extra activity in the waveforms. The write port is held
-    disabled so the running core cannot overwrite the loaded program.
+    Must run after ``reset_core``: the memory bank clears itself on reset.
     """
-    dut.imem_w_en.value = 0
-    dut.imem_waddr.value = 0
-    dut.imem_wdata.value = 0
-    dut.imem_rst.value = 0
-
     # Clear leftovers from previously loaded programs
-    for i in range(len(dut.imem.bank)):
-        dut.imem.bank[i].value = 0
+    for i in range(len(dut.mem.bank)):
+        dut.mem.bank[i].value = 0
 
     for i, instr in enumerate(program):
         for b in range(4):  # byte-addressable, little-endian
-            dut.imem.bank[4 * i + b].value = (instr >> (8 * b)) & 0xFF
+            dut.mem.bank[4 * i + b].value = (instr >> (8 * b)) & 0xFF
 
 
 def load_dmem(dut, preconditions):
@@ -84,4 +77,4 @@ def load_dmem(dut, preconditions):
     """
     for pre in preconditions:
         for b in range(4):  # byte-addressable, little-endian
-            dut.dmem.bank[pre.index + b].value = (pre.value >> (8 * b)) & 0xFF
+            dut.mem.bank[pre.index + b].value = (pre.value >> (8 * b)) & 0xFF

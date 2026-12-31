@@ -3,25 +3,9 @@
 `include "constants.sv"
 
 module core_top (
-    input  logic                                             clk,
-    input  logic                                             rst,
-    input  logic                                             run,
-
-    // Instruction cache to memory interface
-    output logic                                             l1i_mem_req_rw,
-    output logic                                             l1i_mem_req_valid,
-    input  logic                                             l1i_mem_res_ready,
-    output logic [`DATA_ADDR_SIZE-1:0]                       l1i_mem_req_addr,
-    output logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] l1i_mem_req_data,
-    input  logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] l1i_mem_res_data,
-
-    // Data cache to memory interface
-    output logic                                             l1d_mem_req_rw,
-    output logic                                             l1d_mem_req_valid,
-    input  logic                                             l1d_mem_res_ready,
-    output logic [`DATA_ADDR_SIZE-1:0]                       l1d_mem_req_addr,
-    output logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] l1d_mem_req_data,
-    input  logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] l1d_mem_res_data
+    input logic clk,
+    input logic rst,
+    input logic run
 );
 
     // ## SIGNALS
@@ -49,6 +33,14 @@ module core_top (
     logic [`DATA_WORD_SIZE-1:0] l1i_req_data;
     logic [`DATA_WORD_SIZE-1:0] l1i_res_data;
 
+    // Instruction cache to memory interface
+    logic                                             l1i_mem_req_rw;
+    logic                                             l1i_mem_req_valid;
+    logic                                             l1i_mem_res_ready;
+    logic [`DATA_ADDR_SIZE-1:0]                       l1i_mem_req_addr;
+    logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] l1i_mem_req_data;
+    logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] l1i_mem_res_data;
+
     // Data cache signals
     logic                       l1d_req_rw;
     logic                       l1d_req_valid;
@@ -57,12 +49,29 @@ module core_top (
     logic [`DATA_WORD_SIZE-1:0] l1d_req_data;
     logic [`DATA_WORD_SIZE-1:0] l1d_res_data;
 
+    // Data cache to memory interface
+    logic                                             l1d_mem_req_rw;
+    logic                                             l1d_mem_req_valid;
+    logic                                             l1d_mem_res_ready;
+    logic [`DATA_ADDR_SIZE-1:0]                       l1d_mem_req_addr;
+    logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] l1d_mem_req_data;
+    logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] l1d_mem_res_data;
+
+    // Arbiter to memory interface
+    logic                                             mem_req_rw;
+    logic                                             mem_req_valid;
+    logic                                             mem_res_ready;
+    logic [`DATA_ADDR_SIZE-1:0]                       mem_req_addr;
+    logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] mem_req_data;
+    logic [(`DATA_WORD_SIZE*`L1_WORDS_PER_BLOCK)-1:0] mem_res_data;
+
     // D-stage signals
     logic [4:0]                 d_rf_waddr_d;
     logic [`DATA_WORD_SIZE-1:0] d_rs1_data;
     logic [`DATA_WORD_SIZE-1:0] d_rs2_data;
     logic                       d_aluin_b_is_imm;
     logic [`DATA_WORD_SIZE-1:0] d_imm;
+    logic [`DATA_ADDR_SIZE-1:0] d_pc;
     logic [`DATA_ADDR_SIZE-1:0] d_pc_tgt;
     logic [6:0]                 d_opcode;
     logic [2:0]                 d_funct3;
@@ -94,6 +103,7 @@ module core_top (
     logic                       a_is_load;
     logic                       a_writes_rd;
     logic [4:0]                 a_rf_waddr_d;
+    logic [`DATA_ADDR_SIZE-1:0] a_pc;
     logic                       a_btaken;
     logic [`DATA_ADDR_SIZE-1:0] a_pc_tgt;
     logic                       a_is_jal;
@@ -104,6 +114,8 @@ module core_top (
     logic                       m_writes_rd;
     logic [`DATA_WORD_SIZE-1:0] m_aluout;
     logic [4:0]                 m_rf_waddr_d;
+    logic [`DATA_ADDR_SIZE-1:0] m_pc;
+    logic [`DATA_ADDR_SIZE-1:0] wb_pc;
 
     // ## modules
     // ### common
@@ -150,6 +162,45 @@ module core_top (
         .mem_req_addr  (l1d_mem_req_addr),
         .mem_req_data  (l1d_mem_req_data),
         .mem_res_data  (l1d_mem_res_data)
+    );
+
+    mem_arbitrer #(
+        .mem_data_bus_size (`DATA_WORD_SIZE * `L1_WORDS_PER_BLOCK)
+    ) mem_arbitrer (
+        .l1d_mem_req_rw    (l1d_mem_req_rw),
+        .l1d_mem_req_valid (l1d_mem_req_valid),
+        .l1d_mem_req_addr  (l1d_mem_req_addr),
+        .l1d_mem_req_data  (l1d_mem_req_data),
+        .l1d_mem_res_ready (l1d_mem_res_ready),
+        .l1d_mem_res_data  (l1d_mem_res_data),
+
+        .l1i_mem_req_rw    (l1i_mem_req_rw),
+        .l1i_mem_req_valid (l1i_mem_req_valid),
+        .l1i_mem_req_addr  (l1i_mem_req_addr),
+        .l1i_mem_req_data  (l1i_mem_req_data),
+        .l1i_mem_res_ready (l1i_mem_res_ready),
+        .l1i_mem_res_data  (l1i_mem_res_data),
+
+        .mem_req_rw        (mem_req_rw),
+        .mem_req_valid     (mem_req_valid),
+        .mem_req_addr      (mem_req_addr),
+        .mem_req_data      (mem_req_data),
+        .mem_res_ready     (mem_res_ready),
+        .mem_res_data      (mem_res_data)
+    );
+
+    memory_bank #(
+        .addr_size (`DATA_ADDR_SIZE),
+        .data_size (`DATA_WORD_SIZE * `L1_WORDS_PER_BLOCK)
+    ) mem (
+        .clk           (clk),
+        .rst           (rst),
+        .mem_req_rw    (mem_req_rw),
+        .mem_req_valid (mem_req_valid),
+        .mem_req_addr  (mem_req_addr),
+        .mem_req_data  (mem_req_data),
+        .mem_res_ready (mem_res_ready),
+        .mem_res_data  (mem_res_data)
     );
 
     register_file
@@ -238,6 +289,7 @@ module core_top (
         .d_rs2_data        (d_rs2_data),
         .d_aluin_b_is_imm  (d_aluin_b_is_imm),
         .d_imm             (d_imm),
+        .d_pc              (d_pc),
         .d_pc_tgt          (d_pc_tgt),
         .d_opcode          (d_opcode),
         .d_funct3          (d_funct3),
@@ -275,6 +327,7 @@ module core_top (
         .d_fwd_rfwdata_rs1 (d_fwd_rfwdata_rs1),
         .d_fwd_rfwdata_rs2 (d_fwd_rfwdata_rs2),
         .rf_wdata          (rf_wdata),
+        .d_pc              (d_pc),
         .d_pc_tgt          (d_pc_tgt),
 
         .a_aluout          (a_aluout),
@@ -283,6 +336,7 @@ module core_top (
         .a_is_load         (a_is_load),
         .a_writes_rd       (a_writes_rd),
         .a_rf_waddr_d      (a_rf_waddr_d),
+        .a_pc              (a_pc),
 
         .a_btaken          (a_btaken),
         .a_pc_tgt          (a_pc_tgt),
@@ -302,6 +356,7 @@ module core_top (
         .a_is_load     (a_is_load),
         .a_writes_rd   (a_writes_rd),
         .a_rf_waddr_d  (a_rf_waddr_d),
+        .a_pc          (a_pc),
 
         .l1d_req_rw    (l1d_req_rw),
         .l1d_req_valid (l1d_req_valid),
@@ -315,7 +370,8 @@ module core_top (
         .m_is_load     (m_is_load),
         .m_writes_rd   (m_writes_rd),
         .m_aluout      (m_aluout),
-        .m_rf_waddr_d  (m_rf_waddr_d)
+        .m_rf_waddr_d  (m_rf_waddr_d),
+        .m_pc          (m_pc)
     );
 
     wb_stage
@@ -329,10 +385,12 @@ module core_top (
         .m_rf_waddr_d (m_rf_waddr_d),
         .m_aluout     (m_aluout),
         .m_dmem_rdata (m_dmem_rdata),
+        .m_pc         (m_pc),
 
         .rf_wen       (rf_wen),
         .rf_waddr     (rf_waddr),
-        .rf_wdata     (rf_wdata)
+        .rf_wdata     (rf_wdata),
+        .wb_pc        (wb_pc)
     );
 
 endmodule

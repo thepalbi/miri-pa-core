@@ -34,6 +34,13 @@ ifeq ($(UNAME_S),Darwin)
 endif
 endif
 
+# Enable cache debug output when DEBUG_CACHE=1
+ifeq ($(strip $(DEBUG_CACHE)),1)
+COMPILE_ARGS += -DDEBUG_CACHE
+# Separate build dir, so toggling DEBUG_CACHE never reuses a stale build
+SIM_BUILD := $(SIM_BUILD)_debug
+endif
+
 export PYTHONPATH := $(abspath .):$(PYTHONPATH)
 
 include $(shell uv run cocotb-config --makefiles)/Makefile.sim
